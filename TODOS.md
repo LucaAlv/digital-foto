@@ -18,7 +18,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ## Phase 3: Backend and Upload Page
 
-6. **Cloudflare setup.** Worker, R2 bucket and Pages project. The family password for the Upload Page, and a per-Frame secret key. *The API that todos 7–10 and Phase 4 talk to.*
+6. **Cloudflare setup.** Worker (also serving the Upload Page) and R2 bucket. The family password for the Upload Page, and a per-Frame secret key. *The API that todos 7–10 and Phase 4 talk to.*
 
 7. **API for the Frame.** The Frame checks in (sending Frame Status), gets the list of Photos and the schedule values, and downloads a Crop for its Orientation. *Contract between the backend and the firmware.*
 

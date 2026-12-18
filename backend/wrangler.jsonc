@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "digital-foto",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Photos and Frame Status, private. Key layout: docs/api.md, "Storage".
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "digital-foto-photos" }]
+  // Secrets (wrangler secret put): FRAME_KEY, FAMILY_PASSWORD.
+  // Locally they come from .dev.vars (see .dev.vars.example).
+}
