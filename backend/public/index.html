@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Digital Foto</title>
+    <meta name="theme-color" content="#eef0f2" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Foto" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="stylesheet" href="/css/page.css" />
+    <script type="module" src="/js/page.js"></script>
+  </head>
+  <body>
+    <main>
+      <!-- First open on this phone: who is sending. -->
+      <section id="who" class="screen" hidden>
+        <h1>Who are you?</h1>
+        <p class="lead">Your name is shown on the Frame with every Photo you send.</p>
+        <form>
+          <label for="who-name">Your name</label>
+          <input id="who-name" name="name" maxlength="40" autocomplete="nickname" autocapitalize="words" enterkeyhint="next" required />
+          <p class="problem" role="alert" hidden></p>
+          <button class="primary" type="submit">Continue</button>
+        </form>
+      </section>
+
+      <!-- Asked once, and again if it changes. -->
+      <section id="password" class="screen" hidden>
+        <h1>Family password</h1>
+        <p class="lead">The password Luca shared with the family.</p>
+        <form>
+          <!-- Lets the phone's password manager file the password under a name. -->
+          <input class="for-password-manager" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" />
+          <label for="password-input">Password</label>
+          <input id="password-input" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required />
+          <p class="problem" role="alert" hidden></p>
+          <button class="primary" type="submit">Continue</button>
+        </form>
+      </section>
+
+      <!-- Picking, checking the Crops, and sending. -->
+      <section id="batch" class="screen" hidden>
+        <header class="greeting">
+          <h1>Hi, <span class="name"></span></h1>
+          <button class="quiet" type="button" data-action="not-me">Not you?</button>
+        </header>
+
+        <label class="pick primary">
+          <input type="file" accept="image/*" multiple />
+          <span>Choose Photos</span>
+        </label>
+        <p class="problem" role="alert" hidden></p>
+        <p class="hint" data-empty>Each Photo gets a landscape and a portrait version, already in the Frame's six colours. Tap one to move or zoom it.</p>
+
+        <div class="shared-caption" hidden>
+          <label for="shared-caption">Caption for all <span class="optional">optional</span></label>
+          <input id="shared-caption" maxlength="100" enterkeyhint="done" placeholder="For example: Christmas at home" />
+        </div>
+
+        <ol class="cards"></ol>
+
+        <footer class="send" hidden>
+          <p class="summary" role="status"></p>
+          <button class="primary" type="button" data-action="send-all">Send all</button>
+        </footer>
+      </section>
+
+      <!-- Moving and zooming one Crop. -->
+      <section id="editor" class="screen" hidden>
+        <h2 class="editor-title"></h2>
+        <div class="stage">
+          <canvas></canvas>
+          <div class="box"></div>
+        </div>
+        <p class="hint">Drag the box to move it. Pinch to make it bigger or smaller.</p>
+        <div class="editor-actions">
+          <button class="quiet" type="button" data-action="cancel">Cancel</button>
+          <button class="quiet" type="button" data-action="centre">Centre</button>
+          <button class="primary" type="button" data-action="done">Done</button>
+        </div>
+      </section>
+    </main>
+
+    <template id="card">
+      <li class="card">
+        <div class="previews">
+          <button class="preview" type="button" data-orientation="landscape" aria-label="Move or zoom the landscape version">
+            <canvas width="800" height="480"></canvas>
+          </button>
+          <button class="preview" type="button" data-orientation="portrait" aria-label="Move or zoom the portrait version">
+            <canvas width="480" height="800"></canvas>
+          </button>
+        </div>
+        <p class="status" role="status"></p>
+        <div class="card-row">
+          <input class="caption" maxlength="100" enterkeyhint="done" aria-label="Caption for this Photo" placeholder="No caption" />
+          <button class="quiet remove" type="button" aria-label="Remove this Photo">Remove</button>
+        </div>
+      </li>
+    </template>
+  </body>
+</html>

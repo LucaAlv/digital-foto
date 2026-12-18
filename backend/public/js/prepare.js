@@ -31,7 +31,7 @@ const PALETTE = [
  * @param {Pixels} photo
  * @param {CropBox} box
  * @param {Orientation} orientation
- * @returns {Uint8Array} 192,000 bytes the Frame draws as they are
+ * @returns {Uint8Array<ArrayBuffer>} 192,000 bytes the Frame draws as they are
  */
 export function prepareCrop(photo, box, orientation) {
   const portrait = orientation === "portrait";

@@ -1,0 +1,7 @@
+# The family password sits in the page's localStorage, so the page runs only
+# its own scripts and talks only to its own origin. heic-to decodes HEIC in a
+# worker it starts from a blob: URL.
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

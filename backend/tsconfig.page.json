@@ -2,7 +2,7 @@
   // The Upload Page's browser code: plain JS modules, type-checked via JSDoc.
   "compilerOptions": {
     "target": "es2022",
-    "lib": ["es2022", "dom"],
+    "lib": ["es2022", "dom", "dom.iterable"],
     "module": "es2022",
     "moduleResolution": "bundler",
     "allowJs": true,

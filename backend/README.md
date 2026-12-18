@@ -20,3 +20,18 @@ npx wrangler secret put FRAME_KEY        # a long random string, flashed into th
 npx wrangler secret put FAMILY_PASSWORD  # shared with the Family Members
 npm run deploy
 ```
+
+## The Upload Page
+
+Plain JS modules in `public/js/`, no build step, type-checked through JSDoc (`tsconfig.page.json`):
+
+- `page.js` wires the screens; the logic sits in the tested modules below it.
+- `identity.js`: the name and family password, kept in the phone's `localStorage` and asked once. A `401` forgets the password and asks again.
+- `crop-box.js`: the default, drag and zoom geometry of a Crop box.
+- `prepare.js`: crop, scale and dither a Crop (ADR 0002).
+- `send.js`: "Send all", one `POST /api/photos` per Photo in the order picked; also checks the password when it is typed in.
+- `decode.js`: the browser decodes the Photo and applies EXIF rotation; HEIC it can't read goes through the vendored [heic-to](public/vendor/heic-to/README.md), loaded only then.
+
+`public/_headers` sets a strict Content-Security-Policy, since the password sits in `localStorage`.
+
+Check by hand on a real phone after changing decoding or the editor: a Photo taken sideways, a HEIC, a 48 MP Photo, pinching a box, and the page saved to the home screen (which keeps its own storage, so it asks for the name and password once more).
