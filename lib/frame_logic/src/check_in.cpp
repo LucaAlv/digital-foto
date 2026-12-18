@@ -5,6 +5,27 @@
 namespace check_in {
 
 namespace {
+// Hands the text to ArduinoJson, which stops reading right after the object's
+// last brace and would ignore anything that follows.
+class TextReader {
+public:
+    explicit TextReader(const std::string& text) : text_(text) {}
+
+    int read() { return next_ < text_.size() ? static_cast<unsigned char>(text_[next_++]) : -1; }
+
+    std::size_t readBytes(char* buffer, std::size_t length) {
+        const std::size_t count = text_.copy(buffer, length, next_);
+        next_ += count;
+        return count;
+    }
+
+    bool onlySpaceLeft() const { return text_.find_first_not_of(" \t\r\n", next_) == std::string::npos; }
+
+private:
+    const std::string& text_;
+    std::size_t next_ = 0;
+};
+
 // Each read* returns false if the value is missing or makes no sense.
 
 bool readText(JsonVariantConst value, std::string& text) {
@@ -67,7 +88,8 @@ bool readSchedule(JsonVariantConst value, schedule::Values& values) {
 
 std::optional<Reply> parse(const std::string& json) {
     JsonDocument doc;
-    if (deserializeJson(doc, json)) return std::nullopt;
+    TextReader reader(json);
+    if (deserializeJson(doc, reader) || !reader.onlySpaceLeft()) return std::nullopt;
 
     Reply reply;
     if (!readPhotos(doc["photos"], reply.photos)) return std::nullopt;

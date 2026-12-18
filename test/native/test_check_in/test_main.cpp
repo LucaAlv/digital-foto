@@ -74,6 +74,14 @@ void test_a_reply_cut_off_anywhere_is_refused() {
     }
 }
 
+void test_a_reply_with_anything_after_it_is_refused() {
+    for (const char* extra : {"{", "}", "garbage", "\n<html>", "{\"photos\": []}"}) {
+        TEST_ASSERT_FALSE_MESSAGE(check_in::parse(kReply + extra).has_value(), extra);
+    }
+    TEST_ASSERT_FALSE(check_in::parse(kReply + std::string(1, '\0')).has_value());
+    TEST_ASSERT_TRUE(check_in::parse(kReply + " \r\n\t").has_value());
+}
+
 void test_a_reply_without_a_photo_list_is_refused() {
     assertRefused("\"photos\"", "\"pictures\"");
     TEST_ASSERT_FALSE(check_in::parse("{}").has_value());
@@ -139,6 +147,7 @@ int main() {
     RUN_TEST(test_a_reply_carries_the_schedule_and_the_time);
     RUN_TEST(test_an_empty_photo_list_is_a_valid_reply);
     RUN_TEST(test_a_reply_cut_off_anywhere_is_refused);
+    RUN_TEST(test_a_reply_with_anything_after_it_is_refused);
     RUN_TEST(test_a_reply_without_a_photo_list_is_refused);
     RUN_TEST(test_a_reply_with_an_unusable_photo_is_refused);
     RUN_TEST(test_a_reply_with_photos_out_of_order_is_refused);

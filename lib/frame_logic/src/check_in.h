@@ -24,8 +24,9 @@ struct Reply {
 };
 
 // The reply in this JSON text. Nothing if any part of it is missing or makes no
-// sense: a Photo missing from the list counts as deleted, so half a reply must
-// not pass for a whole one. Treat that like being offline.
+// sense, or if anything follows it: a Photo missing from the list counts as
+// deleted, so half a reply must not pass for a whole one. Treat that like being
+// offline.
 std::optional<Reply> parse(const std::string& json);
 
 }  // namespace check_in
