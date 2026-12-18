@@ -4,6 +4,7 @@
 
 import { defaultBox, moveBox, zoomBox } from "./crop-box.js";
 import { decodePhoto } from "./decode.js";
+import { DecoderUnavailable } from "./heic.js";
 import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
 import { prepareCrop, previewCrop } from "./prepare.js";
 import { checkPassword, sendAll } from "./send.js";
@@ -18,7 +19,8 @@ import { checkPassword, sendAll } from "./send.js";
  * One picked Photo on its way to the Frame.
  * @typedef {object} Item
  * @property {File} file
- * @property {"preparing" | "ready" | "unreadable" | "sending" | "sent" | "failed"} state
+ * @property {"preparing" | "ready" | "unreadable" | "offline" | "sending" | "sent" | "failed"} state
+ *   "offline": the HEIC decoder it needs didn't load, so preparing can be tried again
  * @property {string} [reason] why it failed
  * @property {Size} [size] of the working copy, which the boxes refer to
  * @property {Boxes} [boxes]
@@ -155,6 +157,11 @@ function addPhoto(file) {
     card.remove();
     render();
   });
+  $(".retry", card).addEventListener("click", () => {
+    item.state = "preparing";
+    preparing = preparing.then(() => prepare(item));
+    render();
+  });
 
   preparing = preparing.then(() => prepare(item));
 }
@@ -177,8 +184,8 @@ async function prepare(item) {
     }
     item.crops = /** @type {Crops} */ (crops);
     item.state = "ready";
-  } catch {
-    item.state = "unreadable";
+  } catch (error) {
+    item.state = error instanceof DecoderUnavailable ? "offline" : "unreadable";
   }
   render();
 }
@@ -208,10 +215,14 @@ function render() {
     $(".status", item.card).textContent = STATUS_TEXT[item.state](item);
     const caption = /** @type {HTMLInputElement} */ ($(".caption", item.card));
     if (item.caption === undefined) caption.value = sharedCaption;
-    const busy = sending || item.state !== "ready" && item.state !== "failed";
-    for (const button of item.card.querySelectorAll("button")) {
-      /** @type {HTMLButtonElement} */ (button).disabled = busy && item.state !== "unreadable";
+    for (const preview of item.card.querySelectorAll(".preview")) {
+      /** @type {HTMLButtonElement} */ (preview).disabled = sending || !isSendable(item);
     }
+    // Also while preparing, so one slow Photo can be taken out of the batch.
+    /** @type {HTMLButtonElement} */ ($(".remove", item.card)).disabled = sending;
+    const retry = /** @type {HTMLButtonElement} */ ($(".retry", item.card));
+    retry.hidden = item.state !== "offline";
+    retry.disabled = sending;
     caption.disabled = sending || item.state === "unreadable";
   }
 
@@ -236,6 +247,7 @@ const STATUS_TEXT = {
   preparing: () => "Preparing…",
   ready: () => "",
   unreadable: () => "Can't read this Photo. Remove it and try another.",
+  offline: () => "No connection. This Photo needs a download before it can be shown.",
   sending: () => "Sending…",
   sent: () => "Sent",
   failed: (item) => `Not sent: ${item.reason}`,

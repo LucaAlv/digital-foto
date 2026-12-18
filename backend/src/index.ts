@@ -1,4 +1,4 @@
-import { hasBearer } from "./auth";
+import { hasBearer, hasPassword } from "./auth";
 import { loadFrameStatus, readFrameReport, saveFrameStatus } from "./frame-status";
 import {
   addPhoto,
@@ -37,7 +37,11 @@ export default {
     }
 
     if (req.method === "POST" && url.pathname === "/api/photos") {
-      if (!hasBearer(req, env.FAMILY_PASSWORD)) return unauthorized();
+      if (!hasPassword(req, env.FAMILY_PASSWORD)) return unauthorized();
+      // Refused before it is read: reading it could take all the memory there is.
+      if (Number(req.headers.get("content-length")) > MAX_FORM_BYTES) {
+        return new Response(ORIGINAL_TOO_LARGE, { status: 400 });
+      }
       const form = await req.formData().catch(() => null);
       if (!form) return new Response("Expected a multipart form", { status: 400 });
       const photo = await readSentPhoto(form);
@@ -47,7 +51,7 @@ export default {
     }
 
     if (req.method === "GET" && url.pathname === "/api/frame-status") {
-      if (!hasBearer(req, env.FAMILY_PASSWORD)) return unauthorized();
+      if (!hasPassword(req, env.FAMILY_PASSWORD)) return unauthorized();
       return Response.json({ status: await loadFrameStatus(env.PHOTOS) });
     }
 
@@ -62,6 +66,10 @@ const MAX_CAPTION = 100;
 // Far above any phone Photo. The form is held in memory while it is read, and
 // a Worker has 128 MB in all.
 const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
+const ORIGINAL_TOO_LARGE = "original must be at most 50 MB";
+// The whole request: the original, both Crops, and room for the text fields
+// and the form's own headers.
+const MAX_FORM_BYTES = MAX_ORIGINAL_BYTES + 2 * CROP_BYTES + 16 * 1024;
 
 // The Upload Page's form, checked. Returns what is wrong as text.
 async function readSentPhoto(form: FormData): Promise<NewPhoto | string> {
@@ -74,7 +82,7 @@ async function readSentPhoto(form: FormData): Promise<NewPhoto | string> {
     }
   }
   if (!(original instanceof File)) return "original is missing";
-  if (original.size > MAX_ORIGINAL_BYTES) return "original must be at most 50 MB";
+  if (original.size > MAX_ORIGINAL_BYTES) return ORIGINAL_TOO_LARGE;
   const from = String(form.get("from") ?? "").trim();
   if (!from) return "from must name the Family Member";
   if (from.length > MAX_NAME) return `from must be at most ${MAX_NAME} characters`;

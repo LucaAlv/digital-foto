@@ -10,3 +10,9 @@ export function hasBearer(req: Request, secret: string | undefined): boolean {
   if (given.byteLength !== wanted.byteLength) return false;
   return crypto.subtle.timingSafeEqual(given, wanted);
 }
+
+// The family password is typed by people and may hold any character, so it
+// arrives percent-encoded: headers only carry Latin-1.
+export function hasPassword(req: Request, password: string | undefined): boolean {
+  return hasBearer(req, password && encodeURIComponent(password));
+}

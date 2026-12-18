@@ -82,7 +82,7 @@ describe("Send all", () => {
   it("counts a connection lost while the reply arrives as no connection, and carries on", async () => {
     const cutOff = (status: number) => () =>
       new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError("Load failed")) }), { status });
-    const worker = fakeWorker([cutOff(500), cutOff(201)]);
+    const worker = fakeWorker([cutOff(400), cutOff(201)]);
     const photos = [readyPhoto(0x10), readyPhoto(0x20), readyPhoto(0x30)];
 
     const result = await sendAll(photos, { from: "Luca", password: "apfelbaum", caption: "", fetch: worker.fetch });
@@ -114,6 +114,23 @@ describe("Send all", () => {
       ],
       wrongPassword: false,
     });
+  });
+
+  it("never shows an error page, or nothing at all, as the reason", async () => {
+    const worker = fakeWorker([
+      () => new Response("<!DOCTYPE html><title>Error 1101</title>", { status: 500 }),
+      () => new Response("", { status: 400 }),
+      () => new Response("<html>413 Request Entity Too Large</html>", { status: 413 }),
+    ]);
+    const photos = [readyPhoto(0x10), readyPhoto(0x20), readyPhoto(0x30)];
+
+    const result = await sendAll(photos, { from: "Luca", password: "apfelbaum", caption: "", fetch: worker.fetch });
+
+    expect(result.outcomes).toEqual([
+      { status: "failed", reason: "Something went wrong" },
+      { status: "failed", reason: "Something went wrong" },
+      { status: "failed", reason: "The Photo is too large" },
+    ]);
   });
 
   it("stops at a wrong password and leaves the rest waiting", async () => {
@@ -174,6 +191,27 @@ describe("Checking the family password when it is typed in", () => {
     expect(await checkPassword("birnbaum", worker.fetch)).toBe("wrong");
     expect(await checkPassword("apfelbaum", worker.fetch)).toBe("no connection");
     expect(worker.requests[0]).toMatchObject({ url: "/api/frame-status", method: "GET", authorization: "Bearer apfelbaum" });
+  });
+
+  it("sends a password with any characters, percent-encoded as a header needs", async () => {
+    const worker = fakeWorker([() => Response.json({ status: null })]);
+
+    expect(await checkPassword("Grüße für 5€", worker.fetch)).toBe("right");
+    await sendAll([readyPhoto(0x10)], { from: "Luca", password: "Grüße für 5€", caption: "", fetch: worker.fetch });
+
+    const encoded = "Bearer Gr%C3%BC%C3%9Fe%20f%C3%BCr%205%E2%82%AC";
+    expect(worker.requests.map((r) => r.authorization)).toEqual([encoded, encoded]);
+  });
+
+  it("works in browsers without AbortSignal.timeout, such as iOS 15", async () => {
+    const worker = fakeWorker([() => Response.json({ status: null })]);
+    const timeout = AbortSignal.timeout;
+    Object.assign(AbortSignal, { timeout: undefined });
+    try {
+      expect(await checkPassword("apfelbaum", worker.fetch)).toBe("right");
+    } finally {
+      Object.assign(AbortSignal, { timeout });
+    }
   });
 
   it("gives up on a Worker that doesn't answer, as no connection", async () => {

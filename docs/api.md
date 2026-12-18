@@ -1,6 +1,6 @@
 # Backend API
 
-The Worker in [`backend/`](../backend/) is the only way in to the Photos. Every request carries a bearer token: the Frame's secret key for `/api/frame/*`, the family password for everything else. A wrong or missing token gets `401`.
+The Worker in [`backend/`](../backend/) is the only way in to the Photos. Every request carries a bearer token: the Frame's secret key for `/api/frame/*`, the family password for everything else. The password is sent percent-encoded (`encodeURIComponent`), since a header can't carry every character; the Frame's key is sent as it is. A wrong or missing token gets `401`.
 
 ## For the Frame
 

@@ -30,7 +30,8 @@ Plain JS modules in `public/js/`, no build step, type-checked through JSDoc (`ts
 - `crop-box.js`: the default, drag and zoom geometry of a Crop box.
 - `prepare.js`: crop, scale and dither a Crop (ADR 0002).
 - `send.js`: "Send all", one `POST /api/photos` per Photo in the order picked; also checks the password when it is typed in.
-- `decode.js`: the browser decodes the Photo and applies EXIF rotation; HEIC it can't read goes through the vendored [heic-to](public/vendor/heic-to/README.md), loaded only then.
+- `decode.js`: the browser decodes the Photo and applies EXIF rotation; HEIC it can't read goes to `heic.js`.
+- `heic.js`: decodes HEIC with the vendored [heic-to](public/vendor/heic-to/README.md), loaded only then. Gives up after two minutes, and tells a decoder that didn't load (try again) from a Photo it can't read.
 
 `public/_headers` sets a strict Content-Security-Policy, since the password sits in `localStorage`.
 

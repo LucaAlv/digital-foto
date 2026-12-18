@@ -2,6 +2,8 @@
 // Browser-only (canvas), so it is checked by hand on real phones rather than
 // in the node tests.
 
+import { decodeHeic } from "./heic.js";
+
 // The working copy's longest side. Plenty for an 800 × 480 Crop zoomed in up
 // to MAX_ZOOM (crop-box.js), and far below iOS's canvas limit, which a 48 MP
 // iPhone Photo would exceed.
@@ -12,7 +14,8 @@ const WORKING_SIDE = 2000;
  * browser can't (HEIC outside Safari), with libheif instead.
  * @param {File} file
  * @returns {Promise<ImageData>} at most WORKING_SIDE on its longest side
- * @throws when neither can read the file
+ * @throws when neither can read the file; DecoderUnavailable (heic.js) when
+ *   libheif didn't load
  */
 export async function decodePhoto(file) {
   const source = await decodeNatively(file).catch(() => decodeHeic(file));
@@ -41,13 +44,6 @@ async function decodeNatively(file) {
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-/** @param {File} file @returns {Promise<ImageBitmap>} */
-async function decodeHeic(file) {
-  const { heicTo, isHeic } = await import("../vendor/heic-to/heic-to.js");
-  if (!(await isHeic(file))) throw new Error(`Can't read ${file.name}`);
-  return heicTo({ blob: file, type: "bitmap" });
 }
 
 /** @param {number} width @param {number} height */

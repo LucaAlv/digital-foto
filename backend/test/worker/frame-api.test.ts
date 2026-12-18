@@ -153,6 +153,16 @@ describe("Sending a Photo", () => {
     expect(await res.json()).toEqual({ id: 1 });
   });
 
+  it("is refused by its length alone when far too large, without being read into memory", async () => {
+    const res = await SELF.fetch(`${BASE}/api/photos`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-family-password", "content-type": "multipart/form-data; boundary=x" },
+      body: new Uint8Array(51 * 1024 * 1024), // not a form, which only reading it would show
+    });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe("original must be at most 50 MB");
+  });
+
   it("is refused when the name is over 40 characters or the Caption over 100, and nothing is stored", async () => {
     expect((await sendPhoto({ from: "L".repeat(41) })).status).toBe(400);
     expect((await sendPhoto({ from: "Luca", caption: "c".repeat(101) })).status).toBe(400);

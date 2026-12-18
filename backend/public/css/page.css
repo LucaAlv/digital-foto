@@ -228,7 +228,8 @@ form .primary {
 }
 
 .card[data-state="preparing"] .preview canvas,
-.card[data-state="unreadable"] .preview canvas {
+.card[data-state="unreadable"] .preview canvas,
+.card[data-state="offline"] .preview canvas {
   visibility: hidden;
 }
 
@@ -253,8 +254,13 @@ form .primary {
 }
 
 .card[data-state="failed"] .status,
-.card[data-state="unreadable"] .status {
+.card[data-state="unreadable"] .status,
+.card[data-state="offline"] .status {
   color: var(--problem);
+}
+
+.retry {
+  justify-self: start;
 }
 
 .card-row {

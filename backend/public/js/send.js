@@ -57,17 +57,30 @@ async function sendOne(photo, options, send) {
   try {
     const res = await send("/api/photos", {
       method: "POST",
-      headers: { authorization: `Bearer ${options.password}` },
+      headers: { authorization: bearer(options.password) },
       body: form,
     });
     if (res.status === 401) return "wrong password";
-    if (!res.ok) return { status: "failed", reason: await res.text() };
+    if (!res.ok) return { status: "failed", reason: await reasonFor(res) };
     const { id } = await res.json();
     return { status: "sent", id };
   } catch {
     return { status: "failed", reason: "No connection" };
   }
 }
+
+// Only a 400 carries the Worker's own short reason. Anything else may be one of
+// Cloudflare's HTML error pages, which would fill the Photo's card.
+/** @param {Response} res @returns {Promise<string>} */
+async function reasonFor(res) {
+  if (res.status === 413) return "The Photo is too large";
+  return (res.status === 400 && (await res.text())) || "Something went wrong";
+}
+
+// Percent-encoded (docs/api.md): a header can't carry "€" or an emoji, and
+// drops spaces at its ends.
+/** @param {string} password */
+const bearer = (password) => `Bearer ${encodeURIComponent(password)}`;
 
 /**
  * Whether the Worker takes this family password, asked when it is typed in so
@@ -81,15 +94,20 @@ async function sendOne(photo, options, send) {
  * @returns {Promise<"right" | "wrong" | "no connection">}
  */
 export async function checkPassword(password, send = fetch, { timeoutMs = 15_000 } = {}) {
+  // Not AbortSignal.timeout, which iOS 15 doesn't have.
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), timeoutMs);
   try {
     const res = await send("/api/frame-status", {
       method: "GET",
-      headers: { authorization: `Bearer ${password}` },
-      signal: AbortSignal.timeout(timeoutMs),
+      headers: { authorization: bearer(password) },
+      signal: giveUp.signal,
     });
     if (res.status === 401) return "wrong";
     return res.ok ? "right" : "no connection";
   } catch {
     return "no connection";
+  } finally {
+    clearTimeout(timer);
   }
 }
