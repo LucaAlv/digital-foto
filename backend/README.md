@@ -35,6 +35,7 @@ Plain JS modules in `public/js/`, no build step, type-checked through JSDoc (`ts
 - `strip.js`: the Caption Strip over each preview, as the firmware draws it.
 - `send.js`: "Send all", one `POST /api/photos` per Photo in the order picked, with an upload key so a retry never stores a Photo twice; also checks the password when it is typed in.
 - `album.js`: All Photos and their previews, deleting, restoring, and the Frame Status line. `album-screen.js` wires it to the page.
+- `settings.js`: loading and saving the Settings and their choice lists. `settings-screen.js` wires it to the page.
 - `decode.js`: the browser decodes the Photo and applies EXIF rotation; HEIC it can't read goes to `heic.js`.
 - `heic.js`: decodes HEIC with the vendored [heic-to](public/vendor/heic-to/README.md), loaded only then. Gives up after two minutes, and tells a decoder that didn't load (try again) from a Photo it can't read.
 

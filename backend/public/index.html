@@ -58,7 +58,10 @@
         <p class="problem" role="alert" hidden></p>
         <p class="hint" data-empty>Each Photo gets a landscape and a portrait version, already in the Frame's six colours. Tap one to move or zoom it.</p>
 
-        <button class="quiet all-photos" type="button" data-action="all-photos">All Photos</button>
+        <div class="shortcuts">
+          <button class="quiet" type="button" data-action="all-photos">All Photos</button>
+          <button class="quiet" type="button" data-action="settings">Settings</button>
+        </div>
 
         <div class="shared-caption" hidden>
           <label for="shared-caption">Caption for all <span class="optional">optional</span></label>
@@ -85,6 +88,44 @@
         <ol class="album-cards"></ol>
         <button class="quiet more" type="button" data-action="more" hidden>Show more</button>
         <p class="album-message" role="status" tabindex="-1"></p>
+      </section>
+
+      <!-- How often the Frame checks and changes its Photo, and when it rests. -->
+      <section id="settings" class="screen" hidden>
+        <header class="album-bar">
+          <button class="quiet" type="button" data-action="back">Back</button>
+        </header>
+        <h1 tabindex="-1">Settings</h1>
+        <p class="frame-status"></p>
+        <p class="settings-note" role="status"></p>
+        <button class="quiet retry" type="button" data-action="reload" hidden>Try again</button>
+        <form class="settings-form" hidden>
+          <div class="field">
+            <label for="settings-slideshow">Slideshow</label>
+            <select id="settings-slideshow" aria-describedby="settings-slideshow-hint"></select>
+            <p class="hint" id="settings-slideshow-hint">The Frame flickers for about 35 seconds at each change. New Photos still appear when it is paused.</p>
+          </div>
+          <div class="field">
+            <label for="settings-check">Check for New Photos</label>
+            <select id="settings-check" aria-describedby="settings-check-hint"></select>
+            <p class="hint" id="settings-check-hint">New Photos and changes made here reach the Frame at its next check.</p>
+          </div>
+          <p class="hint">On battery, the Frame checks less often and the Slideshow is paused.</p>
+          <fieldset aria-describedby="settings-quiet-hint">
+            <legend>Quiet hours</legend>
+            <div class="field">
+              <label for="settings-from">From</label>
+              <select id="settings-from"></select>
+            </div>
+            <div class="field">
+              <label for="settings-to">To</label>
+              <select id="settings-to"></select>
+            </div>
+            <p class="hint" id="settings-quiet-hint">The Frame doesn't change or check by itself then. The buttons still work.</p>
+          </fieldset>
+          <p class="settings-result" role="status" tabindex="-1"></p>
+          <button class="primary" type="submit">Save</button>
+        </form>
       </section>
 
       <!-- Moving and zooming one Crop. -->
