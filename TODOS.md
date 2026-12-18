@@ -1,0 +1,58 @@
+# Implementation Todos
+
+Rough order. Each todo gets planned in detail when it is picked up. Firmware logic is written test-first and runs as native tests without hardware. See [PRODUCT.md](PRODUCT.md) for the design.
+
+## Phase 1: Foundation
+
+1. **Fix the board configuration.** Switch `platformio.ini` to `seeed-xiao-esp32-s3-plus` with a 16 MB partition table that has room for two firmware slots (for later updates) and the Local Stock. Check that the test pattern still draws. *Everything else builds on this.*
+
+2. **Native test environment.** Add a PlatformIO `native` environment and a test framework, so the Frame's logic can be tested on the laptop. *Needed by every firmware logic todo.*
+
+## Phase 2: Frame logic (no hardware, test-first)
+
+3. **Slideshow and New Photo Queue.** The rules for which Photo comes next: the New Photo Queue (oldest first), then a shuffled Slideshow with no repeats until every Photo has been shown, handling Photos that are added or deleted. *Core of Next and of the automatic changes.*
+
+4. **Back history.** The list of Photos actually shown, which Back steps through. *Completes the button behaviour together with 3.*
+
+5. **Schedule.** Given the time, the power source and the server's schedule values, decide when to check, when to change the Slideshow and when to stay still at night. *Drives the main wake/sleep loop in Phase 4.*
+
+## Phase 3: Backend and Upload Page
+
+6. **Cloudflare setup.** Worker, R2 bucket and Pages project. The family password for the Upload Page, and a per-Frame secret key. *The API that todos 7–10 and Phase 4 talk to.*
+
+7. **API for the Frame.** The Frame checks in (sending Frame Status), gets the list of Photos and the schedule values, and downloads a Crop for its Orientation. *Contract between the backend and the firmware.*
+
+8. **Browser-side preparation.** Crop and dither a Photo to the 6-colour palette in the browser, producing the ready-to-draw 192,000-byte format. Check the result against a real panel. *Heart of the Upload Page; see ADR 0002.*
+
+9. **Upload Page: sending.** Ask the name once, pick several Photos, two crop boxes each with one-tap default, Caption, "Send all". Works when saved to the home screen. *What the family uses.*
+
+10. **Upload Page: managing.** All Photos, delete with a 30-day trash, Frame Status line. *Completes the family side.*
+
+## Phase 4: Frame on real hardware
+
+11. **Drawing a Photo.** Draw a ready-to-draw Crop plus the Caption Strip (name, Caption, notices) in both Orientations. *First visible end-to-end result.*
+
+12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (needs testing, see SPECS.md). Short press vs 5 s hold. Instant corner icon. Ignore or queue presses during a redraw. *Connects the logic from Phase 2 to the hardware.*
+
+13. **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep about 50, remove deleted ones, and keep working from the Local Stock when offline. Remember the Orientation and the Back history across sleep and power loss. *Makes the Frame self-running.*
+
+14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. *Uses the schedule from todo 5.*
+
+## Phase 5: Remote care
+
+15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s, or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
+
+16. **Firmware updates over Wi-Fi.** Nightly check, install into the second slot, roll back if the new version doesn't boot and reach the server. *Must work before the Frame is handed over.*
+
+## Phase 6: Handover
+
+17. **Case.** 3D-printed case that stands in both Orientations, buttons on one edge with ◀ ▶ ⟳ labels, room for the battery if it fits.
+
+18. **Flashing and handover checklist.** Per-Frame secret key, the grandparents' Wi-Fi, a final test of every button, the Upload Page link sent to the family.
+
+## Later
+
+- **Settings page in the Upload Page.** Let the family change the Slideshow interval, check interval and quiet hours. For now these are fixed values on the server.
+- **Face-aware default Crops.** A better starting position for the two Crops on upload.
+- **Silence alert.** Email or push notification to the family when the Frame hasn't checked in for 24 h.
+- **Tilt switch.** Optional hardware to detect the Orientation automatically.

@@ -1,0 +1,76 @@
+# Digital Foto
+
+A colour e-ink picture frame for the grandparents, fed with photos by a small group of family members. The grandparents only look and press buttons; everything else happens automatically.
+
+## People
+
+**Grandparents**:
+The viewers of the Frame. They never configure, upload or manage anything.
+_Avoid_: User, owner
+
+**Family Member**:
+One of the few people (about five) who send Photos to the Frame. Identified only by the name they give, not by an account.
+_Avoid_: Uploader, user, sender, contributor
+
+## Things
+
+**Frame**:
+The physical device in the grandparents' home: the e-ink display, its board, and its buttons.
+_Avoid_: Display, device, screen, ESP
+
+**Photo**:
+One picture sent by a Family Member, together with the Family Member's name and an optional Caption.
+_Avoid_: Image, picture, upload, file
+
+**Caption**:
+An optional short text a Family Member attaches to a Photo, shown on the Frame together with their name.
+_Avoid_: Description, message, title
+
+**Upload Page**:
+The web page, saved to the home screen, where Family Members send Photos behind a shared family password.
+_Avoid_: App, portal, website
+
+## Behaviour
+
+**Slideshow**:
+The Frame's normal behaviour of moving through all Photos on a schedule.
+_Avoid_: Rotation, playlist, carousel
+
+**New Photo**:
+A Photo the Frame has not yet shown. New Photos take priority over the Slideshow and appear as soon as possible.
+_Avoid_: Fresh photo, latest, unread
+
+**New Photo Queue**:
+The New Photos waiting to be shown, oldest first. The Frame shows arrivals by itself; Next empties the queue before the Slideshow continues.
+
+**Next**:
+The button action that shows the oldest New Photo if any are waiting, otherwise the next Photo of the Slideshow.
+_Avoid_: Forward, skip
+
+**Back**:
+The button action that steps back through the Photos the Frame actually showed, in order, like a browser's back button.
+_Avoid_: Previous
+
+**Orientation**:
+Whether the Frame currently stands in landscape or portrait. Changed by a button press, never detected; the Frame remembers it.
+_Avoid_: Rotation, mode
+
+**Crop**:
+The part of a Photo kept for one Orientation. Every Photo has one landscape Crop and one portrait Crop.
+_Avoid_: Cutout, framing
+
+**Frame Status**:
+What the Frame last reported about itself: when it last checked in, whether it runs on mains or battery, and which Photo it shows.
+_Avoid_: Health, heartbeat, telemetry
+
+**Setup Mode**:
+The state in which the Frame opens its own hotspot so a Family Member can give it new Wi-Fi details. Entered by holding the Orientation button, or after about an hour without Wi-Fi, while the Slideshow carries on from the Local Stock.
+_Avoid_: Config mode, pairing, AP mode
+
+**Local Stock**:
+The ready-to-show Photos the Frame keeps on itself so the Slideshow, Next and Back keep working without internet.
+_Avoid_: Cache, buffer, offline storage
+
+**Caption Strip**:
+The white band along the bottom of the shown Photo with the Family Member's name and the Caption, also used for short notices such as lost Wi-Fi.
+_Avoid_: Footer, overlay, banner
