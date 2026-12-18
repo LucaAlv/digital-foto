@@ -68,11 +68,10 @@ private:
 
     std::int64_t secondsToSleep() {
         const std::int64_t now = hardware_.now();
-        const std::int64_t seconds =
-            hardware_.isClockTrue()
-                ? planWake().wakeAt - local_time::toLocal(now, state_.timezone)
-                : nextAttempt() - now;
-        return std::max<std::int64_t>(seconds, 1);
+        if (!hardware_.isClockTrue()) return std::max<std::int64_t>(nextAttempt() - now, 1);
+        const schedule::WakePlan plan = planWake();
+        if (plan.check) return 1;  // it came due during the redraw
+        return std::max<std::int64_t>(plan.wakeAt - local_time::toLocal(now, state_.timezone), 1);
     }
 
     void save() {
@@ -160,10 +159,13 @@ private:
                                             [&](const check_in::Photo& p) { return p.id == id; });
             const Download result = hardware_.download(*photo);
             if (result == Download::Stopped) return;
-            if (result == Download::Skipped) continue;
-            // Only now that the download is complete does another Photo make room.
             const auto older = findStocked(id);
             const bool isNew = older == stocked_.end();
+            if (result == Download::Skipped) {
+                if (isNew) state_.slideshow.skipThisRound(id);
+                continue;
+            }
+            // Only now that the download is complete does another Photo make room.
             while (isNew && stocked_.size() >= local_stock::kCapacity &&
                    nextSurplus != surplus.end()) {
                 remove(*nextSurplus++);

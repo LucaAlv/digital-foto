@@ -33,6 +33,10 @@ public:
     // will show. So the Frame can have them in stock before their turn.
     std::vector<PhotoId> needed() const;
 
+    // Call this for a Photo that can't be had at the moment: it counts as shown
+    // this round, or the round would never end. The next round tries it again.
+    void skipThisRound(PhotoId photo);
+
     // Whether this Photo exists, as of the last sync.
     bool has(PhotoId photo) const;
 

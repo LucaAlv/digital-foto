@@ -138,6 +138,10 @@ std::vector<PhotoId> Slideshow::needed() const {
     return needed;
 }
 
+void Slideshow::skipThisRound(PhotoId photo) {
+    if (!contains(shownThisRound_, photo)) shownThisRound_.push_back(photo);
+}
+
 bool Slideshow::has(PhotoId photo) const { return contains(photos_, photo); }
 
 std::optional<PhotoId> Slideshow::back() {

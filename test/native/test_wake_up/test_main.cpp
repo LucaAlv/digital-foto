@@ -243,6 +243,22 @@ void test_a_button_wake_checks_in_only_when_due_and_after_the_redraw() {
     TEST_ASSERT_TRUE(frame.did("check in"));
 }
 
+void test_a_check_that_comes_due_during_a_redraw_follows_at_once() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.serverSchedule.changeEvery = 14 * kMinute;  // from the end of the first redraw
+    frame.wake(kPowerOn);
+    const std::int64_t lastCheck = frame.saved().lastCheck;
+
+    frame.wake(kTimer);
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_FALSE(frame.did("check in"));
+    frame.wake(kTimer);
+
+    TEST_ASSERT_TRUE(frame.did("check in"));
+    TEST_ASSERT_INT_WITHIN(kMinute, 15 * kMinute, frame.saved().lastCheck - lastCheck);
+}
+
 void test_a_button_at_night_redraws_but_does_not_check_in() {
     FakeFrame frame;
     frame.sendUpTo(5);
@@ -453,6 +469,25 @@ void test_photos_the_server_cannot_deliver_are_skipped() {
     frame.wake(kPowerOn);
 
     TEST_ASSERT_TRUE((stockedIds(frame) == std::vector<PhotoId>{2, 4}));
+}
+
+void test_a_photo_the_server_never_delivers_does_not_stop_the_others() {
+    FakeFrame frame;
+    frame.sendUpTo(60);
+    frame.brokenOnServer = {7};
+    frame.serverSchedule.changeEvery = 15 * kMinute;
+    frame.wake(kPowerOn);
+    for (int i = 0; i < 200; ++i) frame.wake(kTimer);  // the first rounds
+
+    std::vector<PhotoId> seen;
+    for (int i = 0; i < 200; ++i) {
+        frame.wake(kTimer);
+        if (std::find(seen.begin(), seen.end(), *frame.panel) == seen.end()) {
+            seen.push_back(*frame.panel);
+        }
+    }
+
+    TEST_ASSERT_EQUAL_UINT32(59, seen.size());
 }
 
 void test_downloading_ends_when_the_connection_or_the_time_does() {
@@ -770,6 +805,7 @@ int main() {
     RUN_TEST(test_it_checks_in_every_15_minutes_by_day);
     RUN_TEST(test_it_sleeps_through_the_night_and_checks_in_the_morning);
     RUN_TEST(test_a_button_wake_checks_in_only_when_due_and_after_the_redraw);
+    RUN_TEST(test_a_check_that_comes_due_during_a_redraw_follows_at_once);
     RUN_TEST(test_a_button_at_night_redraws_but_does_not_check_in);
     RUN_TEST(test_a_wake_up_for_a_jammed_key_does_nothing_when_nothing_is_due);
     RUN_TEST(test_an_unreachable_server_is_tried_again_one_interval_later);
@@ -785,6 +821,7 @@ int main() {
     RUN_TEST(test_a_failed_download_keeps_the_old_photo);
     RUN_TEST(test_nothing_is_removed_for_a_download_that_fails);
     RUN_TEST(test_photos_the_server_cannot_deliver_are_skipped);
+    RUN_TEST(test_a_photo_the_server_never_delivers_does_not_stop_the_others);
     RUN_TEST(test_downloading_ends_when_the_connection_or_the_time_does);
     RUN_TEST(test_every_check_tidies_the_stock_before_downloading);
     RUN_TEST(test_losing_power_during_a_download_loses_nothing);
