@@ -21,6 +21,19 @@ void Slideshow::sync(const std::vector<PhotoId>& photos) {
             if (!contains(photos_, photo)) newPhotoQueue_.push_back(photo);
         }
     }
+    // Drop deleted Photos from the Back history. current_ becomes the number of
+    // kept entries before it: the current Photo's new index if it was kept, or
+    // one past the Photo before it if it was deleted, so Back lands there.
+    std::vector<PhotoId> keptHistory;
+    std::size_t keptBeforeCurrent = 0;
+    for (std::size_t i = 0; i < backHistory_.size(); ++i) {
+        if (!contains(photos, backHistory_[i])) continue;
+        if (i < current_) ++keptBeforeCurrent;
+        keptHistory.push_back(backHistory_[i]);
+    }
+    backHistory_ = keptHistory;
+    current_ = keptBeforeCurrent;
+
     photos_ = photos;
     synced_ = true;
 }
@@ -31,9 +44,9 @@ std::optional<PhotoId> Slideshow::next() {
     if (hasNewPhoto()) {
         PhotoId photo = newPhotoQueue_.front();
         newPhotoQueue_.erase(newPhotoQueue_.begin());
-        shownThisRound_.push_back(photo);
-        return photo;
+        return show(photo);
     }
+    if (current_ + 1 < backHistory_.size()) return backHistory_[++current_];
     if (photos_.empty()) return std::nullopt;
 
     std::vector<PhotoId> notYetShown;
@@ -44,8 +57,19 @@ std::optional<PhotoId> Slideshow::next() {
         shownThisRound_.clear();
         notYetShown = photos_;
     }
-    PhotoId photo = notYetShown[random(static_cast<std::uint32_t>(notYetShown.size()))];
+    return show(notYetShown[random(static_cast<std::uint32_t>(notYetShown.size()))]);
+}
+
+std::optional<PhotoId> Slideshow::back() {
+    if (current_ == 0) return std::nullopt;
+    return backHistory_[--current_];
+}
+
+PhotoId Slideshow::show(PhotoId photo) {
     shownThisRound_.push_back(photo);
+    backHistory_.push_back(photo);
+    if (backHistory_.size() > kBackHistoryLength) backHistory_.erase(backHistory_.begin());
+    current_ = backHistory_.size() - 1;
     return photo;
 }
 
