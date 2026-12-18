@@ -39,6 +39,7 @@ public:
     std::vector<PhotoId> undrawable;
     std::optional<std::size_t> downloadsLeft;  // the connection drops after these
     bool powerCutInDownload = false;
+    bool powerCutInRedraw = false;
 
     // The Frame
     std::int64_t clock = 0;
@@ -126,6 +127,10 @@ public:
         TEST_ASSERT_FALSE_MESSAGE(connected_, "drew with the Wi-Fi on");
         log.push_back("draw " + std::to_string(drawing.photo));
         if (!stock.count(drawing.photo) || isIn(undrawable, drawing.photo)) return false;
+        if (powerCutInRedraw) {
+            panel.reset();  // half of each picture
+            throw PowerCut{};
+        }
         pass(35);
         panel = drawing.photo;
         panelOrientation = drawing.orientation;
@@ -224,6 +229,20 @@ void test_it_sleeps_through_the_night_and_checks_in_the_morning() {
     frame.wake(kTimer);
 
     TEST_ASSERT_TRUE(frame.did("check in"));
+}
+
+void test_it_wakes_at_7_after_the_night_the_clocks_change() {
+    FakeFrame spring;
+    spring.sendUpTo(3);
+    spring.time = 1806180600;  // 27 March 2027, 21:50 in Germany
+    spring.wake(kPowerOn);
+    TEST_ASSERT_INT64_WITHIN(1, 1806210000, spring.time);  // 28 March, 07:00
+
+    FakeFrame autumn;
+    autumn.sendUpTo(3);
+    autumn.time = 1824925800;  // 30 October 2027, 21:50
+    autumn.wake(kPowerOn);
+    TEST_ASSERT_INT64_WITHIN(1, 1824962400, autumn.time);  // 31 October, 07:00
 }
 
 void test_a_button_wake_checks_in_only_when_due_and_after_the_redraw() {
@@ -563,6 +582,65 @@ void test_a_later_power_on_redraws_only_if_something_is_due() {
     TEST_ASSERT_EQUAL_INT(0, frame.draws());
 }
 
+// Wakes the Frame, and the power goes while the panel redraws.
+static void cutRedraw(FakeFrame& frame, const Wake& wake) {
+    frame.powerCutInRedraw = true;
+    try {
+        frame.wakeOnly(wake);
+        TEST_FAIL_MESSAGE("should have lost power");
+    } catch (const PowerCut&) {
+    }
+    frame.powerCutInRedraw = false;
+}
+
+void test_a_redraw_cut_short_is_finished_when_the_power_is_back_even_at_night() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    const auto first = frame.panel;
+    frame.wakeOnly(pressed(Button::Next));
+    frame.pass(11 * kHour);  // 23:00
+    cutRedraw(frame, pressed(Button::Back));
+    frame.serverUp = false;
+    frame.losePower(kMinute);
+
+    frame.wakeOnly(kPowerOn);
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == first);
+}
+
+// Or a redraw that makes the Frame crash would start over and over.
+void test_after_a_crash_in_a_redraw_it_sleeps_before_it_tries_again() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(kMinute);
+    cutRedraw(frame, pressed(Button::Next));
+    frame.losePower(0);
+
+    const std::int64_t sleep = frame.wake(kTimer);
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+    TEST_ASSERT_INT_WITHIN(kMinute, 15 * kMinute, sleep);
+
+    frame.wakeOnly(kTimer);
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+}
+
+void test_if_a_redraw_cut_short_cannot_be_finished_another_photo_is_drawn() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    cutRedraw(frame, pressed(Button::Next));
+    frame.undrawable.push_back(*frame.saved().slideshow.current());
+    frame.losePower(kMinute);
+
+    frame.wakeOnly(kPowerOn);
+
+    TEST_ASSERT_TRUE(frame.panel.has_value());
+    TEST_ASSERT_TRUE(frame.saved().onPanel == frame.panel);
+}
+
 void test_the_slideshow_changes_when_due() {
     FakeFrame frame;
     frame.sendUpTo(5);
@@ -804,6 +882,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_it_checks_in_every_15_minutes_by_day);
     RUN_TEST(test_it_sleeps_through_the_night_and_checks_in_the_morning);
+    RUN_TEST(test_it_wakes_at_7_after_the_night_the_clocks_change);
     RUN_TEST(test_a_button_wake_checks_in_only_when_due_and_after_the_redraw);
     RUN_TEST(test_a_check_that_comes_due_during_a_redraw_follows_at_once);
     RUN_TEST(test_a_button_at_night_redraws_but_does_not_check_in);
@@ -827,6 +906,9 @@ int main() {
     RUN_TEST(test_losing_power_during_a_download_loses_nothing);
     RUN_TEST(test_the_first_photo_is_drawn_even_at_night);
     RUN_TEST(test_a_later_power_on_redraws_only_if_something_is_due);
+    RUN_TEST(test_a_redraw_cut_short_is_finished_when_the_power_is_back_even_at_night);
+    RUN_TEST(test_after_a_crash_in_a_redraw_it_sleeps_before_it_tries_again);
+    RUN_TEST(test_if_a_redraw_cut_short_cannot_be_finished_another_photo_is_drawn);
     RUN_TEST(test_the_slideshow_changes_when_due);
     RUN_TEST(test_a_button_press_puts_the_next_change_off);
     RUN_TEST(test_turning_the_photo_does_not_put_the_next_change_off);

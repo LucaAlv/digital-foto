@@ -82,9 +82,24 @@ std::optional<local_stock::Photo> stockedAs(const std::string& name) {
     if (!info) return std::nullopt;
     return local_stock::Photo{id, info->version};
 }
+
+// If the power went between the two renames in add(), the Photo is in neither
+// place, and tidy() would delete both versions.
+void finishAdding() {
+    for (const std::string& name : namesIn(kPhotos)) {
+        const auto id = static_cast<PhotoId>(std::strtoul(name.c_str(), nullptr, 10));
+        if (oldFolder(id) != kPhotos + "/" + name) continue;
+        if (LittleFS.exists(folder(id).c_str()) || !completePhoto(partFolder(id))) continue;
+        LittleFS.rename(partFolder(id).c_str(), folder(id).c_str());
+    }
+}
 }  // namespace
 
-bool mount() { return LittleFS.begin(/*formatOnFail=*/true); }
+bool mount() {
+    if (!LittleFS.begin(/*formatOnFail=*/true)) return false;
+    finishAdding();
+    return true;
+}
 
 std::optional<frame_state::State> loadState() { return frame_state::restore(readFile(kState)); }
 

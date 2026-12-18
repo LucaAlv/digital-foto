@@ -57,7 +57,9 @@ private:
     // Whether the Frame changes the picture by itself. A New Photo comes with a
     // check, so several of them appear one interval apart.
     bool isChangeDue(const Wake& wake, bool checked) {
-        if (!state_.onPanel) return true;  // even at night
+        // Even at night. But not right after a crash, which the redraw may have
+        // caused: then the clock isn't true, and no check is due yet.
+        if (!state_.onPanel) return checked || hardware_.isClockTrue();
         const schedule::WakePlan plan = planWake();
         if (!plan.mayRedraw) return false;
         if (!state_.slideshow.has(*state_.onPanel)) return true;  // it was deleted
@@ -71,7 +73,13 @@ private:
         if (!hardware_.isClockTrue()) return std::max<std::int64_t>(nextAttempt() - now, 1);
         const schedule::WakePlan plan = planWake();
         if (plan.check) return 1;  // it came due during the redraw
-        return std::max<std::int64_t>(plan.wakeAt - local_time::toLocal(now, state_.timezone), 1);
+        const auto secondsLeft = [&](std::int64_t utc) {
+            return plan.wakeAt - local_time::toLocal(utc, state_.timezone);
+        };
+        // If the clocks change on the way, this is an hour off at first.
+        std::int64_t seconds = secondsLeft(now);
+        seconds += secondsLeft(now + seconds);
+        return std::max<std::int64_t>(seconds, 1);
     }
 
     void save() {
@@ -100,13 +108,23 @@ private:
 
     void drawNext() {
         const Slideshow before = state_.slideshow;
+        // A redraw was cut short: finish it, or its Photo would be skipped.
+        if (!state_.onPanel && before.current() &&
+            draw({*before.current(), state_.orientation}, before)) {
+            return;
+        }
         if (const auto photo = state_.slideshow.next(stockedIds())) {
             draw({*photo, state_.orientation}, before);
         }
     }
 
     bool draw(const button_action::Drawing& drawing, const Slideshow& before) {
+        // If the power goes during the redraw, the panel shows neither picture.
+        const std::optional<PhotoId> onPanelBefore = state_.onPanel;
+        state_.onPanel.reset();
+        save();
         if (!hardware_.draw(drawing)) {
+            state_.onPanel = onPanelBefore;
             state_.slideshow.couldNotDraw(before);
             return false;
         }

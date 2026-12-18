@@ -16,7 +16,7 @@ struct State {
     Slideshow slideshow;
     canvas::Orientation orientation = canvas::Orientation::Landscape;
     // The Photo the panel really shows, even if it was deleted since. Nothing
-    // if none was ever drawn.
+    // if none was ever drawn, or if the last redraw was cut short.
     std::optional<PhotoId> onPanel;
     // The last attempt to check in, and when the picture last changed, in Unix
     // seconds.

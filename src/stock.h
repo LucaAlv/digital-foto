@@ -13,7 +13,8 @@
 // folder there is left over from something that was interrupted.
 namespace stock {
 
-// Formats the flash if it is blank or unreadable. False if that fails too.
+// Formats the flash if it is blank or unreadable. False if that fails too. Also
+// finishes an add() that a power cut interrupted.
 bool mount();
 
 std::optional<frame_state::State> loadState();

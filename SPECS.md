@@ -66,7 +66,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 |---|---|
 | `/state` | Slideshow, Back history, Orientation, the Photo on the panel, last check and last change, Schedule values and time zone (`frame_state`) |
 | `/photos/<id>/` | a stocked Photo: `landscape.bin`, `portrait.bin` and `info` (version, name, Caption) |
-| `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted; what an interruption leaves is deleted at the next check |
+| `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted or replaced; after a power cut a replacement is finished at the next start, and anything else left over is deleted at the next check |
 
   30 Photos and one download take about 2,980 of the 3,040 blocks, so there is no room for other files. Before each check-in the Frame deletes anything else it finds in its flash, such as the sample Photos that earlier firmware needed.
 
