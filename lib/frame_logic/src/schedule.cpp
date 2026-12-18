@@ -29,13 +29,14 @@ WakePlan planWake(Seconds now, Power power, const Values& values,
     const bool onMains = power == Power::Mains;
     const Seconds checkEvery = onMains ? values.checkEveryOnMains : values.checkEveryOnBattery;
     plan.check = now >= lastCheck + checkEvery;
-    plan.changeSlideshow = onMains && now >= lastChange + values.changeEvery;
+    const bool slideshowRuns = onMains && values.changeEvery > 0;
+    plan.changeSlideshow = slideshowRuns && now >= lastChange + values.changeEvery;
     plan.mayRedraw = true;
 
     // Count from now for whatever this wake-up does.
     const Seconds nextCheck = (plan.check ? now : lastCheck) + checkEvery;
     plan.wakeAt = nextCheck;
-    if (onMains) {
+    if (slideshowRuns) {
         const Seconds nextChange = (plan.changeSlideshow ? now : lastChange) + values.changeEvery;
         if (nextChange < plan.wakeAt) plan.wakeAt = nextChange;
     }
