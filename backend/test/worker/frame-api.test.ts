@@ -18,7 +18,7 @@ function crop(fill: number) {
 }
 
 function sendPhoto(
-  fields: { from: string; caption?: string; landscape?: Blob; portrait?: Blob },
+  fields: { from: string; caption?: string; landscape?: Blob; portrait?: Blob; original?: Blob },
   password = "test-family-password",
 ) {
   const form = new FormData();
@@ -26,7 +26,7 @@ function sendPhoto(
   if (fields.caption !== undefined) form.set("caption", fields.caption);
   form.set("landscape", fields.landscape ?? crop(0x11));
   form.set("portrait", fields.portrait ?? crop(0x22));
-  form.set("original", new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }));
+  form.set("original", fields.original ?? new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }));
   return SELF.fetch(`${BASE}/api/photos`, {
     method: "POST",
     headers: { authorization: `Bearer ${password}` },
@@ -120,8 +120,46 @@ describe("Sending a Photo", () => {
     expect(body.photos).toEqual([]);
   });
 
+  it("gives Photos sent at the same moment each their own id", async () => {
+    const replies = await Promise.all(
+      Array.from({ length: 5 }, (_, i) => sendPhoto({ from: `Member ${i}` })),
+    );
+    const ids = await Promise.all(replies.map(async (res) => (await res.json<any>()).id));
+
+    expect([...ids].sort()).toEqual([1, 2, 3, 4, 5]);
+    const body = await (await checkIn({ power: "mains", showing: null })).json<any>();
+    expect(body.photos.map((p: any) => p.id)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("is refused with a reason when the body isn't a form", async () => {
+    const res = await SELF.fetch(`${BASE}/api/photos`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-family-password", "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.text()).not.toBe("");
+  });
+
   it("is refused without the Family Member's name", async () => {
     expect((await sendPhoto({ from: "   " })).status).toBe(400);
+  });
+
+  it("is refused when the original is over 50 MB, and nothing is stored", async () => {
+    const huge = new Blob([new Uint8Array(50 * 1024 * 1024 + 1)], { type: "image/jpeg" });
+    expect((await sendPhoto({ from: "Luca", original: huge })).status).toBe(400);
+
+    const res = await sendPhoto({ from: "Luca" });
+    expect(await res.json()).toEqual({ id: 1 });
+  });
+
+  it("is refused when the name is over 40 characters or the Caption over 100, and nothing is stored", async () => {
+    expect((await sendPhoto({ from: "L".repeat(41) })).status).toBe(400);
+    expect((await sendPhoto({ from: "Luca", caption: "c".repeat(101) })).status).toBe(400);
+
+    const res = await sendPhoto({ from: "L".repeat(40), caption: "c".repeat(100) });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: 1 });
   });
 
   it("stores the name and Caption without surrounding spaces", async () => {

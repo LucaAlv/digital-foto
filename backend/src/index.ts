@@ -38,7 +38,9 @@ export default {
 
     if (req.method === "POST" && url.pathname === "/api/photos") {
       if (!hasBearer(req, env.FAMILY_PASSWORD)) return unauthorized();
-      const photo = await readSentPhoto(await req.formData());
+      const form = await req.formData().catch(() => null);
+      if (!form) return new Response("Expected a multipart form", { status: 400 });
+      const photo = await readSentPhoto(form);
       if (typeof photo === "string") return new Response(photo, { status: 400 });
       const id = await addPhoto(env.PHOTOS, photo);
       return Response.json({ id }, { status: 201 });
@@ -53,6 +55,14 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+// Roughly what one line of the Caption Strip shows; the Upload Page's inputs
+// carry the same maxlength. Also keeps both well inside R2's metadata limit.
+const MAX_NAME = 40;
+const MAX_CAPTION = 100;
+// Far above any phone Photo. The form is held in memory while it is read, and
+// a Worker has 128 MB in all.
+const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
+
 // The Upload Page's form, checked. Returns what is wrong as text.
 async function readSentPhoto(form: FormData): Promise<NewPhoto | string> {
   const landscape = form.get("landscape");
@@ -64,14 +74,18 @@ async function readSentPhoto(form: FormData): Promise<NewPhoto | string> {
     }
   }
   if (!(original instanceof File)) return "original is missing";
+  if (original.size > MAX_ORIGINAL_BYTES) return "original must be at most 50 MB";
   const from = String(form.get("from") ?? "").trim();
   if (!from) return "from must name the Family Member";
+  if (from.length > MAX_NAME) return `from must be at most ${MAX_NAME} characters`;
+  const caption = String(form.get("caption") ?? "").trim();
+  if (caption.length > MAX_CAPTION) return `caption must be at most ${MAX_CAPTION} characters`;
   return {
     from,
-    caption: String(form.get("caption") ?? "").trim(),
+    caption,
     landscape: await (landscape as File).arrayBuffer(),
     portrait: await (portrait as File).arrayBuffer(),
-    original: await original.arrayBuffer(),
+    original, // stored as it is, without a second copy in memory
     originalType: original.type,
   };
 }

@@ -18,7 +18,7 @@ export interface NewPhoto {
   caption: string;
   landscape: ArrayBuffer;
   portrait: ArrayBuffer;
-  original: ReadableStream | ArrayBuffer;
+  original: Blob | ArrayBuffer;
   originalType: string;
 }
 
@@ -29,22 +29,42 @@ function photoKey(id: number, part: Orientation | "original") {
   return `photos/${String(id).padStart(10, "0")}/${part}`;
 }
 
+export interface Pacing {
+  wait: (ms: number) => Promise<void>;
+}
+const realTime: Pacing = { wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+
+// R2 takes about one write per second to the same key and throws above that,
+// which a quick batch can reach. A few waits cover it; more means R2 is down.
+const COUNTER_TRIES = 5;
+
 // Hands out 1, 2, 3, … even when two Family Members send at the same moment:
 // the counter only advances if nobody else advanced it since we read it.
 // The Frame stores ids as uint32 and treats a higher id as a newer Photo.
-async function takeNextId(bucket: R2Bucket): Promise<number> {
-  for (;;) {
+async function takeNextId(bucket: R2Bucket, pacing: Pacing): Promise<number> {
+  for (let tries = 1; ; ) {
     const current = await bucket.get(COUNTER_KEY);
     const id = current ? Number(await current.text()) : 1;
-    const written = await bucket.put(COUNTER_KEY, String(id + 1), {
-      onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
-    });
+    let written;
+    try {
+      written = await bucket.put(COUNTER_KEY, String(id + 1), {
+        onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
+      });
+    } catch (error) {
+      if (tries >= COUNTER_TRIES) throw error;
+      await pacing.wait(1000 * tries++);
+      continue;
+    }
     if (written) return id;
   }
 }
 
-export async function addPhoto(bucket: R2Bucket, photo: NewPhoto): Promise<number> {
-  const id = await takeNextId(bucket);
+export async function addPhoto(
+  bucket: R2Bucket,
+  photo: NewPhoto,
+  pacing: Pacing = realTime,
+): Promise<number> {
+  const id = await takeNextId(bucket, pacing);
   await bucket.put(photoKey(id, "landscape"), photo.landscape);
   await bucket.put(photoKey(id, "portrait"), photo.portrait);
   // The original goes last: it carries the details, so a Photo only appears

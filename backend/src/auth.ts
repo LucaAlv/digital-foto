@@ -1,6 +1,9 @@
 // Compares a request's bearer token with a secret without leaking, through
 // timing, how many leading characters were right.
-export function hasBearer(req: Request, secret: string): boolean {
+// A secret that isn't configured lets nobody in: unset and empty would
+// otherwise both match a request with no token.
+export function hasBearer(req: Request, secret: string | undefined): boolean {
+  if (!secret) return false;
   const header = req.headers.get("authorization") ?? "";
   const given = new TextEncoder().encode(header.replace(/^Bearer /, ""));
   const wanted = new TextEncoder().encode(secret);

@@ -58,10 +58,10 @@ The Upload Page makes these bytes on the phone (ADR 0002) with `prepareCrop`, wh
 
 `multipart/form-data` with:
 
-- `from`: the Family Member's name (required; surrounding spaces are trimmed).
-- `caption`: optional.
+- `from`: the Family Member's name (required, at most 40 characters; surrounding spaces are trimmed).
+- `caption`: optional, at most 100 characters.
 - `landscape`, `portrait`: the two Crops, each exactly 192,000 bytes.
-- `original`: the original image file.
+- `original`: the original image file, at most 50 MB.
 
 `201 { "id": 13 }`, or `400` with a short reason as text. Nothing is stored on `400`.
 
