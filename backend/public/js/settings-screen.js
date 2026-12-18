@@ -93,7 +93,7 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
    */
   async function load({ quietly = false } = {}) {
     const secret = password();
-    if (!secret) return;
+    if (!secret) return onWrongPassword(); // another tab can have forgotten it
     const mine = ++latest;
     if (!quietly) {
       state = "loading";
