@@ -39,7 +39,7 @@ A redraw takes about 35 s and the panel can't update a part of itself, so no ico
 
 ### Resilience
 
-- **Local Stock:** about 50 ready-to-show Photos in both Orientations in flash. Slideshow, Next and Back work offline.
+- **Local Stock:** 30 ready-to-show Photos in both Orientations in flash. Slideshow, Next and Back work offline.
 - **Wi-Fi lost for about 1 h:** the Slideshow continues from the Local Stock. The Caption Strip says "Wi-Fi lost – please call Luca" and shows a QR code. The Frame opens a hotspot (Setup Mode) where a visitor enters the new Wi-Fi details.
 - **Firmware updates:** at night, over Wi-Fi. A new version must boot and reach the server, or the Frame rolls back.
 - **Frame Status:** the Frame reports with every check when it last checked in, mains or battery, and the current Photo.
