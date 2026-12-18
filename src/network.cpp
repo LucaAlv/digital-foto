@@ -34,7 +34,8 @@ bool timeIsUp() { return millis() - startedAt >= kAllMs; }
 
 // Hands the body to a function, piece by piece. Stops the transfer if that
 // returns false or the time is up. HTTPClient also calls write(), with no bytes,
-// while the connection stalls, so this can't hang.
+// while the connection stalls, so this can't hang. That needs an answer that
+// says how long it is, as the Worker's do.
 class Body : public Stream {
 public:
     using Take = std::function<bool(const std::uint8_t*, std::size_t)>;
@@ -66,6 +67,11 @@ bool connectWifi() {
 
 void startRequest(const std::string& path) {
     const bool isEncrypted = current->server.rfind("https://", 0) == 0;
+    // A closed connection forgets the certificates, and every later one would
+    // fail. connected() comes first, as it is what notices that the server closed it.
+    if (isEncrypted && !encrypted.connected()) {
+        encrypted.setCACertBundle(kRootCertsStart, kRootCertsEnd - kRootCertsStart);
+    }
     http.begin(isEncrypted ? encrypted : plain, (current->server + path).c_str());
     http.addHeader("Authorization", ("Bearer " + current->frameKey).c_str());
 }
@@ -82,7 +88,6 @@ std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) {
         Serial.println("No Wi-Fi");
         return std::nullopt;
     }
-    encrypted.setCACertBundle(kRootCertsStart, kRootCertsEnd - kRootCertsStart);
     encrypted.setHandshakeTimeout(kHandshakeSeconds);
     http.setConnectTimeout(kConnectMs);
     http.setTimeout(kAnswerMs);

@@ -65,10 +65,10 @@ std::vector<std::string> namesIn(const std::string& path) {
     return names;
 }
 
-// The folder's files and the folder, or a single file.
+// A folder with everything in it, or a single file.
 void removeAll(const std::string& path) {
     if (!LittleFS.exists(path.c_str())) return;
-    for (const std::string& name : namesIn(path)) LittleFS.remove((path + "/" + name).c_str());
+    for (const std::string& name : namesIn(path)) removeAll(path + "/" + name);
     if (!LittleFS.rmdir(path.c_str()) && !LittleFS.remove(path.c_str())) {
         Serial.printf("Could not delete %s\n", path.c_str());
     }
@@ -113,6 +113,14 @@ std::string cropPath(PhotoId photo, Orientation orientation) {
 }
 
 void tidy() {
+    // 30 Photos leave no room for anything else, such as the sample Photos that
+    // earlier firmware needed.
+    for (const std::string& name : namesIn("/")) {
+        const std::string path = "/" + name;
+        if (path == kPhotos || path == kState) continue;
+        Serial.printf("Deleting %s\n", path.c_str());
+        removeAll(path);
+    }
     LittleFS.mkdir(kPhotos.c_str());
     for (const std::string& name : namesIn(kPhotos)) {
         if (stockedAs(name)) continue;

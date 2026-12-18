@@ -68,7 +68,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 | `/photos/<id>/` | a stocked Photo: `landscape.bin`, `portrait.bin` and `info` (version, name, Caption) |
 | `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted; what an interruption leaves is deleted at the next check |
 
-  30 Photos and one download take about 2,980 of the 3,040 blocks, so there is no room for other files.
+  30 Photos and one download take about 2,980 of the 3,040 blocks, so there is no room for other files. Before each check-in the Frame deletes anything else it finds in its flash, such as the sample Photos that earlier firmware needed.
 
 - **Uploading a filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). **It erases the Local Stock and the Frame's state**, and the Frame doesn't need it: it downloads its Photos. Firmware uploads work normally and keep both.
 
