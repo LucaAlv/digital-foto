@@ -20,6 +20,7 @@ import urllib.parse
 from upload_data import ROOT, esptool, partition, wait_for_port
 
 NAMES = ["wifi_name", "wifi_password", "server", "frame_key"]  # as src/settings.cpp reads them
+GENERATOR = "esp-idf-nvs-partition-gen==0.4.0"  # it gets to see the secrets, so no unknown version
 
 
 def read_settings(text):
@@ -70,7 +71,7 @@ def main():
         image = pathlib.Path(folder) / "nvs.bin"
         table.write_text(nvs_csv(settings), encoding="utf-8")
         try:
-            subprocess.run(["uv", "run", "--no-project", "--with", "esp-idf-nvs-partition-gen",
+            subprocess.run(["uv", "run", "--no-project", "--with", GENERATOR,
                             "python", "-m", "esp_idf_nvs_partition_gen", "generate",
                             str(table), str(image), hex(size)],
                            check=True, stdout=subprocess.DEVNULL)
