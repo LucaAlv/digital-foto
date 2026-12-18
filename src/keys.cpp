@@ -14,7 +14,7 @@ struct Key {
     gpio_num_t pin;
 };
 
-// KEY0, KEY1 and KEY2 on the EE04; each connects its pin to ground.
+// KEY1, KEY2 and KEY3 on the EE04; each connects its pin to ground.
 constexpr Key kKeys[] = {
     {Button::Back, GPIO_NUM_2},
     {Button::Next, GPIO_NUM_3},

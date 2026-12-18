@@ -38,9 +38,9 @@ The Sense board id (`seeed-xiao-esp32-s3-sense`) builds, but it uses only 8 MB o
 
 | Key | GPIO | XIAO pin |
 |---|---|---|
-| KEY0 | GPIO2 | D1 |
-| KEY1 | GPIO3 | D2 |
-| KEY2 | GPIO5 | D4 |
+| KEY1 | GPIO2 | D1 |
+| KEY2 | GPIO3 | D2 |
+| KEY3 | GPIO5 | D4 |
 
 There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they can wake the ESP32-S3 from deep sleep through ext1, with the internal pull-ups kept on (`src/keys.cpp`). Seeed doesn't document this; tested by hand on our board on 2026-12-18. A redraw starts about 0.5 s after the key wakes the Frame.
 
