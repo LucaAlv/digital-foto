@@ -1,5 +1,6 @@
 #include "check_in.h"
 #include <ArduinoJson.h>
+#include "local_time.h"
 
 namespace check_in {
 
@@ -43,6 +44,7 @@ bool readPhotos(JsonVariantConst value, std::vector<Photo>& photos) {
         newest = photo.id;
         if (!readText(entry["from"], photo.from)) return false;
         if (!readText(entry["caption"], photo.caption)) return false;
+        if (!readText(entry["version"], photo.version)) return false;
         photos.push_back(photo);
     }
     return true;
@@ -51,12 +53,15 @@ bool readPhotos(JsonVariantConst value, std::vector<Photo>& photos) {
 bool readSchedule(JsonVariantConst value, schedule::Values& values) {
     JsonVariantConst mains = value["mains"];
     JsonVariantConst quietHours = value["quietHours"];
-    return readMinutes(mains["checkEveryMinutes"], 1, values.checkEveryOnMains) &&
-           readMinutes(value["battery"]["checkEveryMinutes"], 1, values.checkEveryOnBattery) &&
-           readMinutes(mains["slideshowEveryMinutes"], 0, values.changeEvery) &&
-           readTimeOfDay(quietHours["to"], values.dayStart) &&
-           readTimeOfDay(quietHours["from"], values.dayEnd) &&
-           values.dayStart < values.dayEnd;  // planWake needs the night to span midnight
+    if (!readMinutes(mains["checkEveryMinutes"], 1, values.checkEveryOnMains) ||
+        !readMinutes(value["battery"]["checkEveryMinutes"], 1, values.checkEveryOnBattery) ||
+        !readMinutes(mains["slideshowEveryMinutes"], 0, values.changeEvery) ||
+        !readTimeOfDay(quietHours["to"], values.dayStart) ||
+        !readTimeOfDay(quietHours["from"], values.dayEnd)) {
+        return false;
+    }
+    if (values.dayEnd == 0) values.dayEnd = 24 * 3600;  // the day lasts until midnight
+    return values.dayStart < values.dayEnd;  // planWake needs a night that doesn't start after midnight
 }
 }  // namespace
 
@@ -67,12 +72,13 @@ std::optional<Reply> parse(const std::string& json) {
     Reply reply;
     if (!readPhotos(doc["photos"], reply.photos)) return std::nullopt;
     if (!readSchedule(doc["schedule"], reply.schedule)) return std::nullopt;
-    if (!readText(doc["schedule"]["timezone"], reply.timezone) || reply.timezone.empty()) {
+    if (!readText(doc["schedule"]["timezone"], reply.timezone) ||
+        !local_time::isUsable(reply.timezone)) {
         return std::nullopt;
     }
     if (!doc["time"].is<std::int64_t>()) return std::nullopt;
     reply.time = doc["time"].as<std::int64_t>();
-    if (reply.time <= 0) return std::nullopt;
+    if (reply.time <= 0 || reply.time >= local_time::kEnd) return std::nullopt;
     return reply;
 }
 

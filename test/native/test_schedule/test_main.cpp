@@ -133,6 +133,18 @@ void test_a_slideshow_interval_of_0_pauses_the_slideshow() {
     TEST_ASSERT_EQUAL_INT64(at(10, 12, 5), plan.wakeAt);
 }
 
+void test_a_day_that_ends_at_midnight_lasts_until_then() {
+    schedule::Values values;
+    values.dayEnd = 24 * 3600;
+
+    auto evening = schedule::planWake(at(10, 23, 55), Power::Mains, values, at(10, 23, 50), at(10, 23, 0));
+    TEST_ASSERT_TRUE(evening.mayRedraw);
+    TEST_ASSERT_EQUAL_INT64(at(11, 7, 0), evening.wakeAt);
+
+    auto night = schedule::planWake(at(11, 0, 0), Power::Mains, values, at(10, 23, 50), at(10, 23, 0));
+    TEST_ASSERT_FALSE(night.mayRedraw);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_on_mains_in_the_daytime_the_frame_checks_every_15_minutes);
@@ -145,5 +157,6 @@ int main() {
     RUN_TEST(test_a_wake_up_that_would_fall_at_night_moves_to_the_next_morning);
     RUN_TEST(test_the_schedule_follows_the_values_from_the_server);
     RUN_TEST(test_a_slideshow_interval_of_0_pauses_the_slideshow);
+    RUN_TEST(test_a_day_that_ends_at_midnight_lasts_until_then);
     return UNITY_END();
 }

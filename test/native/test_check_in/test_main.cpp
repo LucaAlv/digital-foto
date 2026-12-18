@@ -8,8 +8,8 @@ void tearDown() {}
 // The example from docs/api.md, with a second Photo.
 static const std::string kReply = R"({
   "photos": [
-    { "id": 12, "from": "Luca", "caption": "Weihnachten für Oma" },
-    { "id": 15, "from": "Anna", "caption": "" }
+    { "id": 12, "from": "Luca", "caption": "Weihnachten für Oma", "version": "0b6e" },
+    { "id": 15, "from": "Anna", "caption": "", "version": "" }
   ],
   "schedule": {
     "mains": { "checkEveryMinutes": 15, "slideshowEveryMinutes": 180 },
@@ -30,6 +30,8 @@ void test_a_reply_lists_every_photo_with_its_name_and_caption() {
     TEST_ASSERT_EQUAL_STRING("Weihnachten für Oma", reply->photos[0].caption.c_str());
     TEST_ASSERT_EQUAL_UINT32(15, reply->photos[1].id);
     TEST_ASSERT_EQUAL_STRING("", reply->photos[1].caption.c_str());
+    TEST_ASSERT_EQUAL_STRING("0b6e", reply->photos[0].version.c_str());
+    TEST_ASSERT_EQUAL_STRING("", reply->photos[1].version.c_str());
 }
 
 void test_a_reply_carries_the_schedule_and_the_time() {
@@ -85,6 +87,7 @@ void test_a_reply_with_an_unusable_photo_is_refused() {
     assertRefused("\"id\": 12", "\"id\": \"12\"");
     assertRefused("\"from\": \"Luca\",", "");
     assertRefused("\"caption\": \"\"", "\"caption\": null");
+    assertRefused(", \"version\": \"0b6e\"", "");
 }
 
 void test_a_reply_with_photos_out_of_order_is_refused() {
@@ -105,11 +108,14 @@ void test_a_reply_with_an_unusable_schedule_is_refused() {
     // The Schedule only knows a night that spans midnight.
     assertRefused("21:30", "03:00");
     assertRefused("CET-1CEST,M3.5.0,M10.5.0/3", "");
+    assertRefused("CET-1CEST,M3.5.0,M10.5.0/3", "Europe/Berlin");
 }
 
 void test_a_reply_without_the_time_is_refused() {
     assertRefused("1797500000", "0");
     assertRefused("1797500000", "\"now\"");
+    assertRefused("1797500000", "1797500000000");  // milliseconds
+    assertRefused("1797500000", "4102444800");     // 2100, where toLocal's leap years end
 }
 
 void test_a_paused_slideshow_is_a_valid_schedule() {
@@ -118,6 +124,13 @@ void test_a_paused_slideshow_is_a_valid_schedule() {
 
     TEST_ASSERT_TRUE(reply.has_value());
     TEST_ASSERT_EQUAL_INT64(0, reply->schedule.changeEvery);
+}
+
+void test_quiet_hours_from_midnight_make_a_day_that_ends_at_midnight() {
+    auto reply = check_in::parse(replyWith("21:30", "00:00"));
+
+    TEST_ASSERT_TRUE(reply.has_value());
+    TEST_ASSERT_EQUAL_INT64(86400, reply->schedule.dayEnd);
 }
 
 int main() {
@@ -132,5 +145,6 @@ int main() {
     RUN_TEST(test_a_reply_with_an_unusable_schedule_is_refused);
     RUN_TEST(test_a_reply_without_the_time_is_refused);
     RUN_TEST(test_a_paused_slideshow_is_a_valid_schedule);
+    RUN_TEST(test_quiet_hours_from_midnight_make_a_day_that_ends_at_midnight);
     return UNITY_END();
 }

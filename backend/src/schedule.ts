@@ -1,6 +1,7 @@
 // The schedule values the Frame fetches with every check (PRODUCT.md,
 // "Schedule"). Fixed for now; a settings page may change them later.
-// A slideshowEveryMinutes of 0 means the Slideshow is paused.
+// A slideshowEveryMinutes of 0 means the Slideshow is paused. The Frame refuses
+// a reply with values it can't use; docs/api.md lists the limits.
 export const SCHEDULE = {
   mains: { checkEveryMinutes: 15, slideshowEveryMinutes: 180 },
   battery: { checkEveryMinutes: 120, slideshowEveryMinutes: 0 },

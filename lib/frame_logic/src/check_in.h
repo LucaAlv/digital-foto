@@ -13,6 +13,7 @@ struct Photo {
     PhotoId id = 0;
     std::string from;
     std::string caption;  // empty if there is none
+    std::string version;  // another one whenever the Crops may have changed; may be empty
 };
 
 struct Reply {

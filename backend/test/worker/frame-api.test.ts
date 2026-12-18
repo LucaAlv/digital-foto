@@ -61,7 +61,7 @@ describe("Frame check-in", () => {
     const { id } = await sent.json<any>();
 
     const body = await (await checkIn({ power: "mains", showing: null })).json<any>();
-    expect(body.photos).toEqual([{ id, from: "Luca", caption: "Christmas at home" }]);
+    expect(body.photos).toEqual([{ id, from: "Luca", caption: "Christmas at home", version: expect.any(String) }]);
   });
 });
 

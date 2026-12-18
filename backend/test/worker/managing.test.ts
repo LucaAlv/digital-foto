@@ -33,7 +33,7 @@ async function photosOnTheFrame() {
     headers: { authorization: "Bearer test-frame-key" },
     body: JSON.stringify({ power: "mains", showing: null }),
   });
-  return (await res.json<{ photos: { id: number; from: string; caption: string }[] }>()).photos;
+  return (await res.json<{ photos: { id: number; from: string; caption: string; version: string }[] }>()).photos;
 }
 
 describe("Sending a Photo again with the same upload key", () => {
@@ -42,7 +42,7 @@ describe("Sending a Photo again with the same upload key", () => {
     const again = await send({ key: KEY, caption: "Christmas" });
 
     expect(again).toBe(first);
-    expect(await photosOnTheFrame()).toEqual([{ id: first, from: "Luca", caption: "Christmas" }]);
+    expect(await photosOnTheFrame()).toEqual([{ id: first, from: "Luca", caption: "Christmas", version: expect.any(String) }]);
   });
 
   it("stores it once when both tries arrive at the same moment", async () => {
@@ -96,6 +96,17 @@ describe("All Photos", () => {
     expect((await album()).photos[0].version).not.toBe(version);
   });
 
+  it("tells the Frame the same version, so it downloads replaced Crops again", async () => {
+    await send({ key: KEY, fill: 0x11 });
+    const [before] = await photosOnTheFrame();
+    expect(before.version).toBe((await album()).photos[0].version);
+
+    await send({ key: KEY, fill: 0x22 });
+    const [after] = await photosOnTheFrame();
+    expect(after.id).toBe(before.id);
+    expect(after.version).not.toBe(before.version);
+  });
+
   it("shows a Photo as the Frame draws it", async () => {
     const id = await send({ fill: 0xdb });
     const res = await family("GET", `/api/photos/${id}/landscape`);
@@ -127,7 +138,7 @@ describe("Deleting a Photo", () => {
 
     expect((await family("POST", `/api/photos/${id}/restore`)).status).toBe(204);
 
-    expect(await photosOnTheFrame()).toEqual([{ id, from: "Luca", caption: "Back again" }]);
+    expect(await photosOnTheFrame()).toEqual([{ id, from: "Luca", caption: "Back again", version: expect.any(String) }]);
     expect((await album()).trash).toEqual([]);
   });
 

@@ -23,7 +23,7 @@ Response:
 
 ```json
 {
-  "photos": [{ "id": 12, "from": "Luca", "caption": "Christmas at home" }],
+  "photos": [{ "id": 12, "from": "Luca", "caption": "Christmas at home", "version": "0b6e…" }],
   "schedule": {
     "mains": { "checkEveryMinutes": 15, "slideshowEveryMinutes": 180 },
     "battery": { "checkEveryMinutes": 120, "slideshowEveryMinutes": 0 },
@@ -36,7 +36,9 @@ Response:
 
 - `photos`: every Photo, **oldest first**. Ids are positive integers that fit a `uint32`, and a newer Photo always has a higher id. This is the list `Slideshow::sync` takes. A Photo missing from the list has been deleted. One that comes back was restored, and counts as a New Photo. A Photo deleted and restored between two check-ins never went missing, so nothing changes for the Frame.
 - `caption` is `""` when there is none.
+- `version` changes when the Photo is sent again, and its Crops with it, while the id stays. The Frame then downloads the Crops again. It can be `""`.
 - `schedule`: the values from PRODUCT.md. `slideshowEveryMinutes: 0` means the Slideshow is paused. `timezone` is a POSIX TZ string for `configTzTime()`.
+- The Frame refuses the whole reply, as if it were offline, if a value it uses is missing or makes no sense. So `checkEveryMinutes` must be at least 1. `quietHours` can't start after midnight: `"22:00"` to `"07:00"` and `"00:00"` to `"07:00"` work, `"01:00"` to `"07:00"` doesn't. `timezone` can't be a name like `Europe/Berlin`, and summer time needs both its dates.
 - `time`: the server's clock in Unix seconds, so the Frame needs no separate NTP request.
 
 ### `GET /api/frame/photos/{id}/{landscape|portrait}`
