@@ -42,21 +42,21 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 11. ✅ **Drawing a Photo.** Draw a ready-to-draw Crop plus the Caption Strip (name, Caption, notices) in both Orientations. *First visible end-to-end result.*
 
-12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (see SPECS.md). Short press vs 5 s hold. The answer to a press is the panel's flicker plus the LED, and presses during a redraw are ignored (see PRODUCT.md). Keep the Slideshow's state and the Orientation across sleep. Buttons redraw at night too: the Schedule's `mayRedraw` only limits automatic redraws. *Connects the logic from Phase 2 to the hardware.*
+12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (needs testing, see SPECS.md). Short press vs 5 s hold. Instant corner icon (but a full refresh measured 34.5 s and partial refresh isn't supported, so "within about a second" needs a new plan). Ignore or queue presses during a redraw. Buttons redraw at night too: the Schedule's `mayRedraw` only limits automatic redraws. *Connects the logic from Phase 2 to the hardware.*
 
-13. **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep about 50, remove deleted ones, and keep working from the Local Stock when offline. Remember the Orientation and the Back history across sleep and power loss. Get the time (NTP or the check-in) and convert it to German local time, summer time included, before passing it to the Schedule's `planWake`, which works in local seconds. The Slideshow's state already survives sleep (`Slideshow::save` into 6 KB of RTC memory, enough for roughly 700 Photos; beyond that it starts afresh), but not power loss, so save it to flash too. Keep the last check and last change times the Schedule needs as well. Add the timer wake-up for `planWake`: so far only the keys wake the Frame. Replace the sample Photos in `src/main.cpp`. Only sync the Slideshow with the server's full Photo list: a sync with just the Local Stock would treat every missing Photo as deleted. *Makes the Frame self-running.*
+13. **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep about 50, remove deleted ones, and keep working from the Local Stock when offline. Remember the Orientation and the Back history across sleep and power loss. Get the time (NTP or the check-in) and convert it to German local time, summer time included, before passing it to the Schedule's `planWake`, which works in local seconds. Keep the Slideshow's state across sleep too (New Photo Queue, the Photos shown this round, the random state), plus the last check and last change times the Schedule needs. Only sync the Slideshow with the server's full Photo list: a sync with just the Local Stock would treat every missing Photo as deleted. *Makes the Frame self-running.*
 
 14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. *Uses the schedule from todo 5.*
 
 ## Phase 5: Remote care
 
-15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s (already recognised as `Press::Hold`, but it does nothing yet), or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
+15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s, or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
 
 16. **Firmware updates over Wi-Fi.** Nightly check, install into the second slot, roll back if the new version doesn't boot and reach the server. The Schedule sleeps from 22:00 to 07:00, so the nightly check needs its own wake-up added to `planWake`. *Must work before the Frame is handed over.*
 
 ## Phase 6: Handover
 
-17. **Case.** 3D-printed case that stands in both Orientations, buttons on one edge with ◀ ▶ ⟳ labels, room for the battery if it fits, and a light hole for the board's LED, which shows that a press was noticed.
+17. **Case.** 3D-printed case that stands in both Orientations, buttons on one edge with ◀ ▶ ⟳ labels, room for the battery if it fits.
 
 18. **Flashing and handover checklist.** Per-Frame secret key, the grandparents' Wi-Fi, a final test of every button, the Upload Page link sent to the family.
 
