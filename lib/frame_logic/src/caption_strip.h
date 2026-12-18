@@ -8,8 +8,11 @@
 namespace caption_strip {
 
 // The strip's text, e.g. "Von Luca · Weihnachten zu Hause", or "Von Luca"
-// without a Caption. Strings are UTF-8.
-std::string text(const std::string& from, const std::string& caption);
+// without a Caption. Strings are UTF-8. Characters the font lacks are left out,
+// so a Caption of only emoji counts as none; a name of only emoji leaves just
+// the Caption.
+std::string text(const bitmap_font::Font& font, const std::string& from,
+                 const std::string& caption);
 
 // Height of the band in pixels, in either Orientation.
 constexpr int kHeight = 56;
@@ -19,8 +22,9 @@ constexpr int kHeight = 56;
 std::string fit(const bitmap_font::Font& font, const std::string& text, int maxWidth);
 
 // Paints the band white over the bottom of the Crop, then the text in black
-// from the left. A notice ("WLAN weg", say) goes in red at the right, and the
-// text is cut to leave room for it. Either may be empty.
+// from the left. A notice ("WLAN weg", say) goes in red at the right, cut if it
+// is wider than the strip, and the text is cut to leave room for it. Either may
+// be empty.
 void draw(canvas::Canvas& canvas, const bitmap_font::Font& font, const std::string& text,
           const std::string& notice);
 

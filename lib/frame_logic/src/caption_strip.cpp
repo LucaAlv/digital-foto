@@ -14,11 +14,12 @@ std::string trimmed(const std::string& s) {
 }
 }  // namespace
 
-std::string text(const std::string& from, const std::string& caption) {
-    std::string line = "Von " + trimmed(from);
-    std::string c = trimmed(caption);
-    if (!c.empty()) line += " · " + c;
-    return line;
+std::string text(const bitmap_font::Font& font, const std::string& from,
+                 const std::string& caption) {
+    std::string name = trimmed(bitmap_font::drawable(font, from));
+    std::string c = trimmed(bitmap_font::drawable(font, caption));
+    if (name.empty()) return c;
+    return "Von " + name + (c.empty() ? "" : " · " + c);
 }
 
 std::string fit(const bitmap_font::Font& font, const std::string& text, int maxWidth) {
@@ -47,10 +48,11 @@ void draw(canvas::Canvas& canvas, const bitmap_font::Font& font, const std::stri
     int baseline = top + (kHeight + font.ascent - font.descent) / 2;
 
     int textEnd = canvas.width() - kMargin;
-    int noticeWidth = bitmap_font::textWidth(font, notice);
+    std::string shownNotice = fit(font, notice, canvas.width() - 2 * kMargin);
+    int noticeWidth = bitmap_font::textWidth(font, shownNotice);
     if (noticeWidth > 0) {
         int noticeX = canvas.width() - kMargin - noticeWidth;
-        bitmap_font::drawText(canvas, font, noticeX, baseline, notice, canvas::Colour::Red);
+        bitmap_font::drawText(canvas, font, noticeX, baseline, shownNotice, canvas::Colour::Red);
         textEnd = noticeX - kMargin;
     }
     bitmap_font::drawText(canvas, font, kMargin, baseline, fit(font, text, textEnd - kMargin),

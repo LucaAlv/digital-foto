@@ -38,6 +38,11 @@ void test_characters_the_font_lacks_are_skipped() {
     TEST_ASSERT_EQUAL(20, bitmap_font::textWidth(kBox, "A❤B"));
 }
 
+void test_drawable_keeps_only_the_characters_the_font_has() {
+    TEST_ASSERT_EQUAL_STRING("A üB", bitmap_font::drawable(kBox, "A❤ ü🎄B").c_str());
+    TEST_ASSERT_EQUAL_STRING("", bitmap_font::drawable(kBox, "❤️").c_str());
+}
+
 void test_draw_text_puts_glyphs_on_the_baseline_from_x() {
     std::vector<std::uint8_t> frame(crop_format::kBytes, 0x00);
     Canvas c(frame.data(), Orientation::Landscape);
@@ -59,6 +64,13 @@ void test_the_strip_font_has_every_character_german_text_needs() {
     }
 }
 
+void test_the_strip_font_has_the_letters_of_neighbouring_languages() {
+    const char32_t needed[] = U"ŁłŻżŹźĄąĘęŚśĆćŃńČčŘřŠšŽžĚěŮůŐőŰűĞğıŞşȘșȚț";
+    for (const char32_t* c = needed; *c; ++c) {
+        TEST_ASSERT_NOT_NULL_MESSAGE(bitmap_font::find(bitmap_font::kStripFont, *c), "missing glyph");
+    }
+}
+
 void test_an_umlaut_is_drawn_taller_than_its_plain_letter() {
     // The dots sit above the capital, so Ä reaches higher than A.
     const bitmap_font::Glyph* plain = bitmap_font::find(bitmap_font::kStripFont, U'A');
@@ -71,8 +83,10 @@ int main() {
     RUN_TEST(test_text_width_adds_up_the_glyph_advances);
     RUN_TEST(test_a_two_byte_utf8_character_is_one_glyph);
     RUN_TEST(test_characters_the_font_lacks_are_skipped);
+    RUN_TEST(test_drawable_keeps_only_the_characters_the_font_has);
     RUN_TEST(test_draw_text_puts_glyphs_on_the_baseline_from_x);
     RUN_TEST(test_the_strip_font_has_every_character_german_text_needs);
+    RUN_TEST(test_the_strip_font_has_the_letters_of_neighbouring_languages);
     RUN_TEST(test_an_umlaut_is_drawn_taller_than_its_plain_letter);
     return UNITY_END();
 }

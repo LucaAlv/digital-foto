@@ -10,10 +10,12 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-# Printable ASCII, Latin-1, and the punctuation German text uses.
+# Printable ASCII, Latin-1, Latin Extended-A and the Romanian comma letters (for names
+# from neighbouring languages), and the punctuation German text uses.
 CODEPOINTS = (
     list(range(0x20, 0x7F))
-    + list(range(0xA0, 0x100))
+    + list(range(0xA0, 0x180))
+    + list(range(0x218, 0x21C))
     + [0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C, 0x201D, 0x201E, 0x2026, 0x20AC]
 )
 THRESHOLD = 110  # grey level (0-255) from which a pixel counts as ink

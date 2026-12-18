@@ -49,6 +49,15 @@ int textWidth(const Font& font, const std::string& utf8) {
     return width;
 }
 
+std::string drawable(const Font& font, const std::string& utf8) {
+    std::string kept;
+    for (std::size_t i = 0; i < utf8.size();) {
+        std::size_t start = i;
+        if (find(font, nextCodepoint(utf8, i))) kept.append(utf8, start, i - start);
+    }
+    return kept;
+}
+
 void drawText(canvas::Canvas& canvas, const Font& font, int x, int baseline,
               const std::string& utf8, canvas::Colour colour) {
     for (std::size_t i = 0; i < utf8.size();) {

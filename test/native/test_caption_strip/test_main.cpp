@@ -6,6 +6,7 @@
 #include "caption_strip.h"
 #include "crop_format.h"
 #include "bitmap_font.h"
+#include "strip_font.h"
 
 using canvas::Canvas;
 using canvas::Colour;
@@ -32,15 +33,32 @@ void tearDown() {}
 
 void test_the_text_names_the_sender_and_the_caption() {
     TEST_ASSERT_EQUAL_STRING("Von Luca · Weihnachten zu Hause",
-                             caption_strip::text("Luca", "Weihnachten zu Hause").c_str());
+                             caption_strip::text(bitmap_font::kStripFont, "Luca", "Weihnachten zu Hause").c_str());
 }
 
 void test_without_a_caption_the_text_only_names_the_sender() {
-    TEST_ASSERT_EQUAL_STRING("Von Oma", caption_strip::text("Oma", "").c_str());
+    TEST_ASSERT_EQUAL_STRING("Von Oma", caption_strip::text(bitmap_font::kStripFont, "Oma", "").c_str());
 }
 
 void test_a_caption_of_only_spaces_counts_as_no_caption() {
-    TEST_ASSERT_EQUAL_STRING("Von Oma", caption_strip::text("Oma", "   ").c_str());
+    TEST_ASSERT_EQUAL_STRING("Von Oma", caption_strip::text(bitmap_font::kStripFont, "Oma", "   ").c_str());
+}
+
+void test_a_caption_the_font_cannot_draw_counts_as_no_caption() {
+    TEST_ASSERT_EQUAL_STRING("Von Oma",
+                             caption_strip::text(bitmap_font::kStripFont, "Oma", "❤️ 🎄").c_str());
+}
+
+void test_emoji_around_a_caption_leave_no_spaces_behind() {
+    TEST_ASSERT_EQUAL_STRING(
+        "Von Oma · Frohe Weihnachten",
+        caption_strip::text(bitmap_font::kStripFont, "Oma 🎅", "🎄 Frohe Weihnachten 🎁").c_str());
+}
+
+void test_a_sender_the_font_cannot_draw_leaves_only_the_caption() {
+    TEST_ASSERT_EQUAL_STRING("Hallo",
+                             caption_strip::text(bitmap_font::kStripFont, "🎅", "Hallo").c_str());
+    TEST_ASSERT_EQUAL_STRING("", caption_strip::text(bitmap_font::kStripFont, "🎅", "").c_str());
 }
 
 void test_the_strip_is_a_white_band_along_the_bottom_in_landscape() {
@@ -144,12 +162,26 @@ void test_a_notice_too_wide_for_any_text_is_never_drawn_over() {
     auto frame = blackFrame();
     Canvas c(frame.data(), Orientation::Portrait);
 
-    // 46 "B"s are 460 wide: the notice starts at 480 - 16 - 460 = 4, left of the text.
-    caption_strip::draw(c, kBox, "A", std::string(46, 'B'));
+    // 44 "B"s are 440 wide: the notice starts at 480 - 16 - 440 = 24, over the text.
+    caption_strip::draw(c, kBox, "A", std::string(44, 'B'));
 
     for (int y = 800 - caption_strip::kHeight; y < 800; ++y) {
         for (int x = 0; x < 480; ++x) TEST_ASSERT_NOT_EQUAL(Colour::Black, c.get(x, y));
     }
+}
+
+void test_a_notice_wider_than_the_strip_is_cut_at_its_end() {
+    auto frame = blackFrame();
+    Canvas c(frame.data(), Orientation::Portrait);
+
+    // Between the margins there are 448 pixels: 43 "B"s and the ellipsis, 440 wide,
+    // from 480 - 16 - 440 = 24.
+    caption_strip::draw(c, kBox, "", std::string(60, 'B'));
+
+    int middle = 800 - caption_strip::kHeight / 2;
+    for (int x = 0; x < 24; ++x) TEST_ASSERT_EQUAL(Colour::White, c.get(x, middle));
+    TEST_ASSERT_EQUAL(Colour::Red, c.get(24, middle));
+    for (int x = 464; x < 480; ++x) TEST_ASSERT_EQUAL(Colour::White, c.get(x, middle));
 }
 
 int main() {
@@ -157,6 +189,9 @@ int main() {
     RUN_TEST(test_the_text_names_the_sender_and_the_caption);
     RUN_TEST(test_without_a_caption_the_text_only_names_the_sender);
     RUN_TEST(test_a_caption_of_only_spaces_counts_as_no_caption);
+    RUN_TEST(test_a_caption_the_font_cannot_draw_counts_as_no_caption);
+    RUN_TEST(test_emoji_around_a_caption_leave_no_spaces_behind);
+    RUN_TEST(test_a_sender_the_font_cannot_draw_leaves_only_the_caption);
     RUN_TEST(test_the_strip_is_a_white_band_along_the_bottom_in_landscape);
     RUN_TEST(test_the_strip_is_a_white_band_along_the_bottom_in_portrait);
     RUN_TEST(test_the_text_is_black_from_the_left_margin_in_the_middle_of_the_strip);
@@ -169,5 +204,6 @@ int main() {
     RUN_TEST(test_a_notice_is_red_at_the_right_margin);
     RUN_TEST(test_with_a_notice_long_text_is_cut_before_it);
     RUN_TEST(test_a_notice_too_wide_for_any_text_is_never_drawn_over);
+    RUN_TEST(test_a_notice_wider_than_the_strip_is_cut_at_its_end);
     return UNITY_END();
 }

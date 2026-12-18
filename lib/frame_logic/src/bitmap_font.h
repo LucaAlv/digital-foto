@@ -33,6 +33,9 @@ const Glyph* find(const Font& font, char32_t codepoint);
 // Characters the font lacks (emoji, say) take no space and are not drawn.
 int textWidth(const Font& font, const std::string& utf8);
 
+// The text without the characters the font lacks.
+std::string drawable(const Font& font, const std::string& utf8);
+
 // Draws with the pen starting at x on the given baseline.
 void drawText(canvas::Canvas& canvas, const Font& font, int x, int baseline,
               const std::string& utf8, canvas::Colour colour);
