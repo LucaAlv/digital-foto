@@ -29,9 +29,27 @@ public:
     // the Back history, so the Frame can skip the redraw.
     std::optional<PhotoId> back();
 
+    // The Photo on screen, or the one in its place in the Back history if it
+    // was deleted. Nothing if there is none.
+    std::optional<PhotoId> current() const;
+
+    // Call this if the Photo from next() or back() could not be drawn, with the
+    // Slideshow as it was before: the Photo on screen is the current one again.
+    // The undrawable Photo leaves the Back history and is not retried at once,
+    // or Next and Back would be stuck at it.
+    void couldNotDraw(const Slideshow& before);
+
+    // The whole state as bytes, to keep across deep sleep.
+    std::vector<std::uint8_t> save() const;
+
+    // The Slideshow that was saved. Nothing if the bytes are damaged.
+    static std::optional<Slideshow> restore(const std::vector<std::uint8_t>& saved);
+
 private:
     std::uint32_t random(std::uint32_t below);
     PhotoId show(PhotoId photo);
+    template <typename Keep>
+    void filterBackHistory(Keep keep);
 
     std::uint32_t randomState_;
     bool synced_ = false;

@@ -38,11 +38,13 @@ The Sense board id (`seeed-xiao-esp32-s3-sense`) builds, but it uses only 8 MB o
 
 | Key | GPIO | XIAO pin |
 |---|---|---|
-| KEY0 | GPIO2 | D1 |
-| KEY1 | GPIO3 | D2 |
-| KEY2 | GPIO5 | D4 |
+| KEY1 | GPIO2 | D1 |
+| KEY2 | GPIO3 | D2 |
+| KEY3 | GPIO5 | D4 |
 
-There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they should be able to wake the ESP32-S3 from deep sleep (ext0 for one key, ext1 for several). Seeed doesn't document this and it is **not yet tested on this board**.
+There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they can wake the ESP32-S3 from deep sleep through ext1, with the internal pull-ups kept on (`src/keys.cpp`). Seeed doesn't document this; tested by hand on our board on 2026-12-18. A redraw starts about 0.5 s after the key wakes the Frame.
+
+The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
 ## Power
 
@@ -54,7 +56,9 @@ There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they
 
 ## Software
 
-- **Uploading the filesystem** (`pio run -t uploadfs`) fails with "The chip stopped responding" at the first block: the 12 MB LittleFS image is too much for esptool's stub over the S3's native USB. Use the ROM loader: `PLATFORMIO_UPLOAD_FLAGS="--no-stub" pio run -t uploadfs` (about 70 s). Firmware uploads work normally.
+- **The USB port disappears in deep sleep.** To upload firmware, press the reset button first: the Frame then stays awake for about 35 s while it redraws. To keep it awake for longer, hold B (BOOT) on the XIAO, press and release R, then let go of B; press R afterwards to start the Frame. The serial monitor has to reconnect after each wake-up, and while it is open no upload can use the port.
+
+- **Uploading the filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). Firmware uploads work normally.
 
 - **Seeed_GFX** (https://github.com/Seeed-Studio/Seeed_GFX): currently used. It has no JPEG decoding and no built-in dithering. The example `examples/ePaper/reTerminal_SDcard_Bitmap/reTerminal_E1002_SDcard_Color6/dither.{h,cpp}` converts RGB888 to the E6 palette with Floyd-Steinberg, Atkinson, Jarvis or Bayer dithering.
 - **Seeed_GFX2** (https://github.com/Seeed-Studio/Seeed_GFX2): the successor, and where new features go. It lists the 7.3" Spectra 6 panel.
