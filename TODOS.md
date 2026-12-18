@@ -62,7 +62,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ## Later
 
-- **Settings page in the Upload Page.** Let the family change the Slideshow interval, check interval and quiet hours. For now these are fixed values on the server.
+- ✅ **Settings page in the Upload Page.** Let the family change the Slideshow interval, check interval and quiet hours.
 - **Face-aware default Crops.** A better starting position for the two Crops on upload.
 - **Silence alert.** Email or push notification to the family when the Frame hasn't checked in for 24 h.
 - **Tilt switch.** Optional hardware to detect the Orientation automatically.

@@ -10,6 +10,7 @@ import { DecoderUnavailable } from "./heic.js";
 import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
 import { prepareCrop, previewCrop } from "./prepare.js";
 import { checkPassword, newUploadKey, sendAll, sizeWarning } from "./send.js";
+import { setUpSettings } from "./settings-screen.js";
 import { drawStrip, STRIP_HEIGHT } from "./strip.js";
 
 /**
@@ -48,7 +49,7 @@ let preparing = Promise.resolve();
 
 // ---------------------------------------------------------------- screens --
 
-/** @param {"who" | "password" | "batch" | "editor" | "album"} id */
+/** @param {"who" | "password" | "batch" | "editor" | "album" | "settings"} id */
 function show(id) {
   for (const screen of document.querySelectorAll(".screen")) {
     /** @type {HTMLElement} */ (screen).hidden = screen.id !== id;
@@ -330,24 +331,42 @@ async function keepScreenOn() {
   }
 }
 
-// ----------------------------------------------------------------- album --
+// ------------------------------------------------- album and settings --
 
-const album = setUpAlbum({
-  password: () => loadIdentity(storage).password,
-  onWrongPassword() {
-    forgetPassword(storage);
-    askPassword("The family password has changed. Type the new one.");
-  },
-});
+/** The family password changed, or was never right. @param {string} [problem] */
+function passwordRefused(problem = "The family password has changed. Type the new one.") {
+  forgetPassword(storage);
+  askPassword(problem);
+}
+
+const password = () => loadIdentity(storage).password;
+
+const album = setUpAlbum({ password, onWrongPassword: () => passwordRefused() });
 
 $("[data-action=all-photos]").addEventListener("click", () => {
   show("album");
   album.open();
 });
 
-$("[data-action=back]").addEventListener("click", () => {
+$("[data-action=back]", $("#album")).addEventListener("click", () => {
   show("batch");
   render();
+});
+
+const settings = setUpSettings({
+  password,
+  onWrongPassword: passwordRefused,
+  onBack() {
+    show("batch");
+    render();
+    $("[data-action=settings]").focus();
+  },
+});
+
+$("[data-action=settings]").addEventListener("click", () => {
+  show("settings");
+  settings.open();
+  album.refresh(); // for the Frame Status line
 });
 
 // ---------------------------------------------------------------- editor --

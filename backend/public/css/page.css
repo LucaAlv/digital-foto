@@ -77,7 +77,8 @@ label {
 }
 
 /* 16px or more keeps iOS from zooming into the field. */
-input {
+input,
+select {
   font: inherit;
   font-size: max(16px, 1rem);
   width: 100%;
@@ -88,11 +89,27 @@ input {
   color: var(--ink);
 }
 
+/* A drop-down looks like a field, with its own chevron instead of the system's. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 48px;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none' stroke='%235b636b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+}
+
+select:disabled {
+  opacity: 0.5;
+}
+
 input::placeholder {
   color: color-mix(in srgb, var(--muted) 70%, transparent);
 }
 
 input:focus-visible,
+select:focus-visible,
 button:focus-visible,
 .pick:focus-within {
   outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
@@ -323,13 +340,16 @@ form .primary {
   display: none;
 }
 
-.all-photos,
-.more {
-  display: block;
-  margin: 0 auto 16px;
+/* All Photos and Settings, side by side in the middle. */
+.shortcuts {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 16px;
 }
 
 .more {
+  display: block;
   margin: 16px auto 0;
 }
 
@@ -392,6 +412,77 @@ form .primary {
 
 .album-message:focus {
   outline: none;
+}
+
+/* ---- Settings ---- */
+
+.settings-note {
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+
+.settings-note:empty,
+.settings-result:empty {
+  display: none;
+}
+
+.settings-note.problem,
+.settings-result.problem {
+  color: var(--problem);
+}
+
+h1:focus {
+  outline: none;
+}
+
+/* Its text lines up with the page, as Back's does. */
+#settings .retry {
+  margin: -8px 0 16px -12px;
+}
+
+.settings-form {
+  gap: 24px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-form .hint {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+fieldset {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+/* A group, so it is a step above the labels inside it (as h2 is above body text). */
+legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* The result of a save, read out and focused once it is there. */
+.settings-result {
+  margin: 0;
+  font-weight: 600;
+}
+
+.settings-result:focus {
+  outline: none;
+}
+
+.settings-form .primary {
+  margin-top: 0;
 }
 
 /* ---- editor ---- */

@@ -12,7 +12,7 @@ import {
   type Orientation,
   restorePhoto,
 } from "./photos";
-import { SCHEDULE } from "./schedule";
+import { loadSettings, readSettings, saveSettings, scheduleFor } from "./settings";
 
 const unauthorized = () => new Response("Unauthorized", { status: 401 });
 
@@ -35,9 +35,10 @@ export default {
       const report = readFrameReport(await req.json().catch(() => null));
       if (!report) return new Response("Expected { power, showing }", { status: 400 });
       await saveFrameStatus(env.PHOTOS, report);
+      const [photos, settings] = await Promise.all([listPhotos(env.PHOTOS), loadSettings(env.PHOTOS)]);
       return Response.json({
-        photos: await listPhotos(env.PHOTOS),
-        schedule: SCHEDULE,
+        photos,
+        schedule: scheduleFor(settings),
         time: Math.floor(Date.now() / 1000),
       });
     }
@@ -98,6 +99,16 @@ export default {
       const refusal = await refuseStranger(req, env);
       if (refusal) return refusal;
       return Response.json({ status: await loadFrameStatus(env.PHOTOS) });
+    }
+
+    if (url.pathname === "/api/settings" && (req.method === "GET" || req.method === "PUT")) {
+      const refusal = await refuseStranger(req, env);
+      if (refusal) return refusal;
+      if (req.method === "GET") return Response.json(await loadSettings(env.PHOTOS));
+      const settings = readSettings(await req.json().catch(() => null));
+      if (typeof settings === "string") return new Response(settings, { status: 400 });
+      await saveSettings(env.PHOTOS, settings);
+      return new Response(null, { status: 204 });
     }
 
     return new Response("Not found", { status: 404 });

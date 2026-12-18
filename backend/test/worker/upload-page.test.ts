@@ -2,6 +2,14 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { deletePhoto, loadAlbum, loadCrop, restorePhoto } from "../../public/js/album.js";
 import { newUploadKey, sendAll, sizeWarning } from "../../public/js/send.js";
+import {
+  CHECK_CHOICES,
+  FROM_CHOICES,
+  loadSettings,
+  saveSettings,
+  SLIDESHOW_CHOICES,
+  TO_CHOICES,
+} from "../../public/js/settings.js";
 
 // The Upload Page's own sending code, talking to the real Worker: catches the
 // page and the API drifting apart.
@@ -113,5 +121,43 @@ describe("Sending from the Upload Page", () => {
 
     expect(result.wrongPassword).toBe(true);
     expect(await photosOnTheFrame()).toEqual([]);
+  });
+});
+
+describe("Settings from the Upload Page", () => {
+  const password = "test-family-password";
+  const defaults = { slideshowEveryMinutes: 180, checkEveryMinutes: 15, quietHours: { from: "22:00", to: "07:00" } };
+
+  it("are saved, and loaded again", async () => {
+    const settings = { slideshowEveryMinutes: 0, checkEveryMinutes: 240, quietHours: { from: "00:00", to: "12:00" } };
+
+    expect(await loadSettings(password, toWorker)).toEqual({ status: "ok", settings: defaults });
+    expect(await saveSettings(settings, password, toWorker)).toEqual({ status: "ok" });
+    expect(await loadSettings(password, toWorker)).toEqual({ status: "ok", settings });
+  });
+
+  it("are refused with a reason the page can show", async () => {
+    const result = await saveSettings({ ...defaults, checkEveryMinutes: 1 }, password, toWorker);
+    expect(result).toEqual({ status: "failed", reason: expect.stringContaining("checkEveryMinutes") });
+  });
+
+  it("stay as they were with a wrong password", async () => {
+    expect(await saveSettings({ ...defaults, checkEveryMinutes: 30 }, "wrong", toWorker)).toEqual({ status: "wrong password" });
+    expect(await loadSettings("wrong", toWorker)).toEqual({ status: "wrong password" });
+    expect(await loadSettings(password, toWorker)).toEqual({ status: "ok", settings: defaults });
+  });
+
+  // The lists and the Worker's limits are written apart; this keeps them together.
+  it.each([
+    ["Slideshow", SLIDESHOW_CHOICES, (value: number) => ({ ...defaults, slideshowEveryMinutes: value })],
+    ["Check for New Photos", CHECK_CHOICES, (value: number) => ({ ...defaults, checkEveryMinutes: value })],
+    ["Quiet hours from", FROM_CHOICES, (value: string) => ({ ...defaults, quietHours: { ...defaults.quietHours, from: value } })],
+    ["Quiet hours to", TO_CHOICES, (value: string) => ({ ...defaults, quietHours: { ...defaults.quietHours, to: value } })],
+  ] as const)("accept every choice of %s", async (_name, choices, settingsWith) => {
+    for (const { value } of choices) {
+      const settings = (settingsWith as (value: number | string) => typeof defaults)(value);
+      expect(await saveSettings(settings, password, toWorker), String(value)).toEqual({ status: "ok" });
+      expect(await loadSettings(password, toWorker), String(value)).toEqual({ status: "ok", settings });
+    }
   });
 });
