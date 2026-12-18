@@ -214,6 +214,7 @@ form .primary {
 
 .preview {
   padding: 0;
+  border: 1px solid var(--line); /* the Caption Strip is as white as the card */
   min-height: 0;
   border-radius: 6px;
   background: var(--line);
@@ -228,6 +229,7 @@ form .primary {
 }
 
 .card[data-state="preparing"] .preview canvas,
+.card[data-state="too-large"] .preview canvas,
 .card[data-state="unreadable"] .preview canvas,
 .card[data-state="offline"] .preview canvas {
   visibility: hidden;
@@ -254,6 +256,7 @@ form .primary {
 }
 
 .card[data-state="failed"] .status,
+.card[data-state="too-large"] .status,
 .card[data-state="unreadable"] .status,
 .card[data-state="offline"] .status {
   color: var(--problem);
@@ -352,6 +355,13 @@ form .primary {
   box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
   cursor: grab;
   pointer-events: none;
+}
+
+/* Where the Caption Strip will cover the Crop; see-through, so it shows what. */
+.strip {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgb(255 255 255 / 0.8);
 }
 
 .stage {

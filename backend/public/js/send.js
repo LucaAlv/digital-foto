@@ -16,6 +16,22 @@
  * @typedef {(index: number, status: Outcome | { status: "sending" }) => void} OnProgress
  */
 
+const MB = 1024 * 1024;
+// The largest original the Worker takes (src/index.ts).
+const MAX_ORIGINAL_MB = 10;
+
+/**
+ * What to tell the Family Member about a Photo the Worker would refuse for
+ * its size, so they know before preparing and sending it.
+ * @param {File} original
+ * @returns {string | null} null when the size is fine
+ */
+export function sizeWarning(original) {
+  if (original.size <= MAX_ORIGINAL_MB * MB) return null;
+  const size = Math.ceil((original.size / MB) * 10) / 10; // up, so never "10 MB"
+  return `This Photo is ${size} MB, and the limit is ${MAX_ORIGINAL_MB} MB. Remove it and choose a smaller one.`;
+}
+
 /**
  * @param {ReadyPhoto[]} photos
  * @param {{ from: string, password: string, caption: string, fetch?: Fetch, onProgress?: OnProgress }} options
@@ -74,6 +90,7 @@ async function sendOne(photo, options, send) {
 /** @param {Response} res @returns {Promise<string>} */
 async function reasonFor(res) {
   if (res.status === 413) return "The Photo is too large";
+  if (res.status === 429) return "Too many tries. Wait a minute";
   return (res.status === 400 && (await res.text())) || "Something went wrong";
 }
 
@@ -91,7 +108,7 @@ const bearer = (password) => `Bearer ${encodeURIComponent(password)}`;
  * @param {string} password
  * @param {Fetch} [send]
  * @param {{ timeoutMs?: number }} [options]
- * @returns {Promise<"right" | "wrong" | "no connection">}
+ * @returns {Promise<"right" | "wrong" | "too many tries" | "no connection">}
  */
 export async function checkPassword(password, send = fetch, { timeoutMs = 15_000 } = {}) {
   // Not AbortSignal.timeout, which iOS 15 doesn't have.
@@ -104,6 +121,7 @@ export async function checkPassword(password, send = fetch, { timeoutMs = 15_000
       signal: giveUp.signal,
     });
     if (res.status === 401) return "wrong";
+    if (res.status === 429) return "too many tries";
     return res.ok ? "right" : "no connection";
   } catch {
     return "no connection";

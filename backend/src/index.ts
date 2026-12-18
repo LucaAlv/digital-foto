@@ -12,6 +12,16 @@ import { SCHEDULE } from "./schedule";
 
 const unauthorized = () => new Response("Unauthorized", { status: 401 });
 
+// The answer for anyone without the family password, or null for a Family
+// Member. Every try counts, right or wrong: if only wrong ones did, a guesser
+// over the limit would still find out when a guess is right.
+async function refuseStranger(req: Request, env: Env): Promise<Response | null> {
+  const address = req.headers.get("cf-connecting-ip") ?? "unknown";
+  const { success } = await env.PASSWORD_TRIES.limit({ key: address });
+  if (!success) return new Response("Too many requests", { status: 429, headers: { "retry-after": "60" } });
+  return hasPassword(req, env.FAMILY_PASSWORD) ? null : unauthorized();
+}
+
 export default {
   async fetch(req, env): Promise<Response> {
     const url = new URL(req.url);
@@ -37,7 +47,8 @@ export default {
     }
 
     if (req.method === "POST" && url.pathname === "/api/photos") {
-      if (!hasPassword(req, env.FAMILY_PASSWORD)) return unauthorized();
+      const refusal = await refuseStranger(req, env);
+      if (refusal) return refusal;
       // Refused before it is read: reading it could take all the memory there is.
       if (Number(req.headers.get("content-length")) > MAX_FORM_BYTES) {
         return new Response(ORIGINAL_TOO_LARGE, { status: 400 });
@@ -51,7 +62,8 @@ export default {
     }
 
     if (req.method === "GET" && url.pathname === "/api/frame-status") {
-      if (!hasPassword(req, env.FAMILY_PASSWORD)) return unauthorized();
+      const refusal = await refuseStranger(req, env);
+      if (refusal) return refusal;
       return Response.json({ status: await loadFrameStatus(env.PHOTOS) });
     }
 
@@ -63,10 +75,11 @@ export default {
 // carry the same maxlength. Also keeps both well inside R2's metadata limit.
 const MAX_NAME = 40;
 const MAX_CAPTION = 100;
-// Far above any phone Photo. The form is held in memory while it is read, and
-// a Worker has 128 MB in all.
-const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
-const ORIGINAL_TOO_LARGE = "original must be at most 50 MB";
+// Enough for most phone Photos; the Upload Page warns about larger ones
+// (send.js has the same limit). The form is held in memory while it is read,
+// and a Worker has 128 MB for all uploads of the moment.
+const MAX_ORIGINAL_BYTES = 10 * 1024 * 1024;
+const ORIGINAL_TOO_LARGE = "original must be at most 10 MB";
 // The whole request: the original, both Crops, and room for the text fields
 // and the form's own headers.
 const MAX_FORM_BYTES = MAX_ORIGINAL_BYTES + 2 * CROP_BYTES + 16 * 1024;

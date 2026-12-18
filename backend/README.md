@@ -17,9 +17,12 @@ cp .dev.vars.example .dev.vars && npm run dev   # local server on :8787
 npx wrangler login
 npx wrangler r2 bucket create digital-foto-photos
 npx wrangler secret put FRAME_KEY        # a long random string, flashed into the Frame
-npx wrangler secret put FAMILY_PASSWORD  # shared with the Family Members
+openssl rand -hex 10                     # makes a family password
+npx wrangler secret put FAMILY_PASSWORD  # paste it; shared with the Family Members
 npm run deploy
 ```
+
+Use a generated family password, not a word or a name: the Upload Page is on a public address. Each phone asks for it only once. The Worker also allows only 100 requests a minute from one address (`ratelimits` in `wrangler.jsonc`).
 
 ## The Upload Page
 
@@ -29,6 +32,7 @@ Plain JS modules in `public/js/`, no build step, type-checked through JSDoc (`ts
 - `identity.js`: the name and family password, kept in the phone's `localStorage` and asked once. A `401` forgets the password and asks again.
 - `crop-box.js`: the default, drag and zoom geometry of a Crop box.
 - `prepare.js`: crop, scale and dither a Crop (ADR 0002).
+- `strip.js`: the Caption Strip over each preview, as the firmware draws it.
 - `send.js`: "Send all", one `POST /api/photos` per Photo in the order picked; also checks the password when it is typed in.
 - `decode.js`: the browser decodes the Photo and applies EXIF rotation; HEIC it can't read goes to `heic.js`.
 - `heic.js`: decodes HEIC with the vendored [heic-to](public/vendor/heic-to/README.md), loaded only then. Gives up after two minutes, and tells a decoder that didn't load (try again) from a Photo it can't read.

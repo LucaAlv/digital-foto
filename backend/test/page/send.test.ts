@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPassword, sendAll } from "../../public/js/send.js";
+import { checkPassword, sendAll, sizeWarning } from "../../public/js/send.js";
 
 const CROP_BYTES = 192_000;
 
@@ -121,8 +121,9 @@ describe("Send all", () => {
       () => new Response("<!DOCTYPE html><title>Error 1101</title>", { status: 500 }),
       () => new Response("", { status: 400 }),
       () => new Response("<html>413 Request Entity Too Large</html>", { status: 413 }),
+      () => new Response("Too many requests", { status: 429 }),
     ]);
-    const photos = [readyPhoto(0x10), readyPhoto(0x20), readyPhoto(0x30)];
+    const photos = [readyPhoto(0x10), readyPhoto(0x20), readyPhoto(0x30), readyPhoto(0x40)];
 
     const result = await sendAll(photos, { from: "Luca", password: "apfelbaum", caption: "", fetch: worker.fetch });
 
@@ -130,6 +131,7 @@ describe("Send all", () => {
       { status: "failed", reason: "Something went wrong" },
       { status: "failed", reason: "Something went wrong" },
       { status: "failed", reason: "The Photo is too large" },
+      { status: "failed", reason: "Too many tries. Wait a minute" },
     ]);
   });
 
@@ -179,7 +181,31 @@ describe("Send all", () => {
   });
 });
 
+describe("The size warning when a Photo is picked", () => {
+  const photoOf = (bytes: number) => new File([new Uint8Array(bytes)], "IMG_1.jpg");
+
+  it("says how large the Photo is when it is over 10 MB", () => {
+    expect(sizeWarning(photoOf(14.2 * 1024 * 1024))).toBe(
+      "This Photo is 14.2 MB, and the limit is 10 MB. Remove it and choose a smaller one.",
+    );
+  });
+
+  it("never claims that 10 MB is over 10 MB", () => {
+    expect(sizeWarning(photoOf(10 * 1024 * 1024 + 1))).toContain("10.1 MB");
+  });
+
+  it("is absent up to 10 MB", () => {
+    expect(sizeWarning(photoOf(10 * 1024 * 1024))).toBeNull();
+  });
+});
+
 describe("Checking the family password when it is typed in", () => {
+  it("says so when there were too many tries", async () => {
+    const worker = fakeWorker([() => new Response("Too many requests", { status: 429 })]);
+
+    expect(await checkPassword("apfelbaum", worker.fetch)).toBe("too many tries");
+  });
+
   it("asks the Worker, and tells right from wrong from no connection", async () => {
     const worker = fakeWorker([
       () => Response.json({ status: null }),

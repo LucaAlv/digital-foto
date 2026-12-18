@@ -1,6 +1,6 @@
 # Backend API
 
-The Worker in [`backend/`](../backend/) is the only way in to the Photos. Every request carries a bearer token: the Frame's secret key for `/api/frame/*`, the family password for everything else. The password is sent percent-encoded (`encodeURIComponent`), since a header can't carry every character; the Frame's key is sent as it is. A wrong or missing token gets `401`.
+The Worker in [`backend/`](../backend/) is the only way in to the Photos. Every request carries a bearer token: the Frame's secret key for `/api/frame/*`, the family password for everything else. The password is sent percent-encoded (`encodeURIComponent`), since a header can't carry every character; the Frame's key is sent as it is. A wrong or missing token gets `401`. More than 100 requests a minute with the family password from one address, right or wrong, get `429`.
 
 ## For the Frame
 
@@ -61,7 +61,7 @@ The Upload Page makes these bytes on the phone (ADR 0002) with `prepareCrop`, wh
 - `from`: the Family Member's name (required, at most 40 characters; surrounding spaces are trimmed).
 - `caption`: optional, at most 100 characters.
 - `landscape`, `portrait`: the two Crops, each exactly 192,000 bytes.
-- `original`: the original image file, at most 50 MB.
+- `original`: the original image file, at most 10 MB. The Upload Page warns about a larger one when it is picked.
 
 `201 { "id": 13 }`, or `400` with a short reason as text. Nothing is stored on `400`.
 

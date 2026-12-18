@@ -145,8 +145,8 @@ describe("Sending a Photo", () => {
     expect((await sendPhoto({ from: "   " })).status).toBe(400);
   });
 
-  it("is refused when the original is over 50 MB, and nothing is stored", async () => {
-    const huge = new Blob([new Uint8Array(50 * 1024 * 1024 + 1)], { type: "image/jpeg" });
+  it("is refused when the original is over 10 MB, and nothing is stored", async () => {
+    const huge = new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "image/jpeg" });
     expect((await sendPhoto({ from: "Luca", original: huge })).status).toBe(400);
 
     const res = await sendPhoto({ from: "Luca" });
@@ -157,10 +157,10 @@ describe("Sending a Photo", () => {
     const res = await SELF.fetch(`${BASE}/api/photos`, {
       method: "POST",
       headers: { authorization: "Bearer test-family-password", "content-type": "multipart/form-data; boundary=x" },
-      body: new Uint8Array(51 * 1024 * 1024), // not a form, which only reading it would show
+      body: new Uint8Array(11 * 1024 * 1024), // not a form, which only reading it would show
     });
     expect(res.status).toBe(400);
-    expect(await res.text()).toBe("original must be at most 50 MB");
+    expect(await res.text()).toBe("original must be at most 10 MB");
   });
 
   it("is refused when the name is over 40 characters or the Caption over 100, and nothing is stored", async () => {
@@ -212,5 +212,23 @@ describe("Frame Status", () => {
     }
     const { status } = await (await getFrameStatus()).json<any>();
     expect(status).toMatchObject({ power: "mains", showing: 3 });
+  });
+});
+
+describe("Guessing the family password", () => {
+  const tryPassword = (password: string, ip: string) =>
+    SELF.fetch(`${BASE}/api/frame-status`, {
+      headers: { authorization: `Bearer ${password}`, "cf-connecting-ip": ip },
+    });
+
+  it("is stopped after 100 tries a minute from one address, even once the guess is right", async () => {
+    // Minutes are counted by the clock, so up to 200 tries fit around a full one.
+    let tries = 0;
+    while (tries <= 200 && (await tryPassword(`guess-${tries}`, "203.0.113.7")).status === 401) tries++;
+    expect(tries).toBeGreaterThanOrEqual(100);
+    expect(tries).toBeLessThanOrEqual(200);
+
+    expect((await tryPassword("test-family-password", "203.0.113.7")).status).toBe(429);
+    expect((await tryPassword("test-family-password", "203.0.113.8")).status).toBe(200);
   });
 });

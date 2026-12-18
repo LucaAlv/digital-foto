@@ -7,7 +7,8 @@ import { decodePhoto } from "./decode.js";
 import { DecoderUnavailable } from "./heic.js";
 import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
 import { prepareCrop, previewCrop } from "./prepare.js";
-import { checkPassword, sendAll } from "./send.js";
+import { checkPassword, sendAll, sizeWarning } from "./send.js";
+import { drawStrip, STRIP_HEIGHT } from "./strip.js";
 
 /**
  * @typedef {import("./prepare.js").Orientation} Orientation
@@ -19,7 +20,7 @@ import { checkPassword, sendAll } from "./send.js";
  * One picked Photo on its way to the Frame.
  * @typedef {object} Item
  * @property {File} file
- * @property {"preparing" | "ready" | "unreadable" | "offline" | "sending" | "sent" | "failed"} state
+ * @property {"preparing" | "ready" | "too-large" | "unreadable" | "offline" | "sending" | "sent" | "failed"} state
  *   "offline": the HEIC decoder it needs didn't load, so preparing can be tried again
  * @property {string} [reason] why it failed
  * @property {Size} [size] of the working copy, which the boxes refer to
@@ -73,6 +74,7 @@ function next() {
   if (!password) return askPassword();
   $(".name", $("#batch")).textContent = name;
   show("batch");
+  render(); // the Caption Strips carry the name
 }
 
 function askName() {
@@ -109,6 +111,7 @@ $("#password form").addEventListener("submit", async (event) => {
   const answer = await checkPassword(input.value);
   button.disabled = false;
   if (answer === "wrong") return showProblem(screen, "That isn't the family password.");
+  if (answer === "too many tries") return showProblem(screen, "Too many tries. Wait a minute, then try again.");
   if (answer === "no connection") return showProblem(screen, "No connection. Try again when you're online.");
   rememberPassword(storage, input.value);
   next();
@@ -151,6 +154,7 @@ function addPhoto(file) {
   const caption = /** @type {HTMLInputElement} */ ($(".caption", card));
   caption.addEventListener("input", () => {
     item.caption = caption.value;
+    drawStrips(item);
   });
   $(".remove", card).addEventListener("click", () => {
     batch = batch.filter((other) => other !== item);
@@ -163,7 +167,9 @@ function addPhoto(file) {
     render();
   });
 
-  preparing = preparing.then(() => prepare(item));
+  // Said at once, rather than after preparing and uploading it.
+  if (sizeWarning(file)) item.state = "too-large";
+  else preparing = preparing.then(() => prepare(item));
 }
 
 /** Decodes the Photo and makes both Crops with their boxes centred. @param {Item} item */
@@ -190,16 +196,26 @@ async function prepare(item) {
   render();
 }
 
-/** @param {Item} item @param {Orientation} orientation @param {Uint8Array} bytes */
-function drawPreview(item, orientation, bytes) {
+/** @param {Item} item @param {Orientation} orientation */
+function previewContext(item, orientation) {
   const canvas = /** @type {HTMLCanvasElement} */ ($(`[data-orientation=${orientation}] canvas`, item.card));
+  return /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+}
+
+/** Draws the Crop; render() adds its Caption Strip. @param {Item} item @param {Orientation} orientation @param {Uint8Array} bytes */
+function drawPreview(item, orientation, bytes) {
   const preview = previewCrop(bytes, orientation);
   const data = /** @type {Uint8ClampedArray<ArrayBuffer>} */ (preview.data);
-  /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d")).putImageData(
-    new ImageData(data, preview.width, preview.height),
-    0,
-    0,
-  );
+  previewContext(item, orientation).putImageData(new ImageData(data, preview.width, preview.height), 0, 0);
+}
+
+/** The Caption Strip on both previews, as the Frame will draw it. @param {Item} item */
+function drawStrips(item) {
+  if (!item.crops) return;
+  const from = loadIdentity(storage).name ?? "";
+  for (const orientation of ORIENTATIONS) {
+    drawStrip(previewContext(item, orientation), from, item.caption ?? sharedCaption);
+  }
 }
 
 const sharedInput = /** @type {HTMLInputElement} */ ($("#shared-caption"));
@@ -215,6 +231,7 @@ function render() {
     $(".status", item.card).textContent = STATUS_TEXT[item.state](item);
     const caption = /** @type {HTMLInputElement} */ ($(".caption", item.card));
     if (item.caption === undefined) caption.value = sharedCaption;
+    drawStrips(item);
     for (const preview of item.card.querySelectorAll(".preview")) {
       /** @type {HTMLButtonElement} */ (preview).disabled = sending || !isSendable(item);
     }
@@ -223,7 +240,7 @@ function render() {
     const retry = /** @type {HTMLButtonElement} */ ($(".retry", item.card));
     retry.hidden = item.state !== "offline";
     retry.disabled = sending;
-    caption.disabled = sending || item.state === "unreadable";
+    caption.disabled = sending || item.state === "unreadable" || item.state === "too-large";
   }
 
   $("[data-empty]").hidden = batch.length > 0;
@@ -246,6 +263,7 @@ function render() {
 const STATUS_TEXT = {
   preparing: () => "Preparing…",
   ready: () => "",
+  "too-large": (item) => sizeWarning(item.file) ?? "",
   unreadable: () => "Can't read this Photo. Remove it and try another.",
   offline: () => "No connection. This Photo needs a download before it can be shown.",
   sending: () => "Sending…",
@@ -349,6 +367,8 @@ async function openEditor(item, orientation) {
   stageCanvas.height = pixels.height;
   /** @type {CanvasRenderingContext2D} */ (stageCanvas.getContext("2d")).putImageData(pixels, 0, 0);
   editing = { item, orientation, pixels, box: item.boxes[orientation] };
+  const cropHeight = orientation === "landscape" ? 480 : 800;
+  $(".strip", boxView).style.height = `${(STRIP_HEIGHT / cropHeight) * 100}%`;
   drawBox();
 }
 

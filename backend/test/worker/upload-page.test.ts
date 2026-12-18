@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { sendAll } from "../../public/js/send.js";
+import { sendAll, sizeWarning } from "../../public/js/send.js";
 
 // The Upload Page's own sending code, talking to the real Worker: catches the
 // page and the API drifting apart.
@@ -52,6 +52,24 @@ describe("Sending from the Upload Page", () => {
       headers: { authorization: "Bearer test-frame-key" },
     });
     expect(new Uint8Array(await portrait.arrayBuffer())).toEqual(new Uint8Array(CROP_BYTES).fill(0x34));
+  });
+
+  it("warns about exactly the originals the Worker refuses", async () => {
+    const limit = 10 * 1024 * 1024;
+    const photos = [limit, limit + 1].map((bytes) => ({
+      ...readyPhoto(0x11),
+      original: new File([new Uint8Array(bytes)], "IMG_1.jpg"),
+    }));
+
+    const { outcomes } = await sendAll(photos, {
+      from: "Luca",
+      password: "test-family-password",
+      caption: "",
+      fetch: toWorker,
+    });
+
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["sent", "failed"]);
+    expect(photos.map((photo) => sizeWarning(photo.original) !== null)).toEqual([false, true]);
   });
 
   it("stores nothing with a wrong password", async () => {
