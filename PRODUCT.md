@@ -22,7 +22,7 @@ A colour e-ink picture frame for the Grandparents. A few Family Members send Pho
 | ▶ Next | Show the oldest waiting New Photo; if none, the next Slideshow Photo | — |
 | ⟳ Orientation | Toggle landscape / portrait (remembered, also across power loss) | Enter Setup Mode |
 
-Every press shows a small icon in a corner within about a second, because a full redraw takes about 15 s.
+A redraw takes about 35 s and the panel can't update a part of itself, so no icon can appear quickly. Instead the redraw starts at once, which makes the panel flicker, and an LED stays on until it is done. Presses during a redraw are ignored, so an impatient second press never skips a Photo.
 
 ### Schedule
 

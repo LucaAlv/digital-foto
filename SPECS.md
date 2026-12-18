@@ -42,7 +42,9 @@ The Sense board id (`seeed-xiao-esp32-s3-sense`) builds, but it uses only 8 MB o
 | KEY1 | GPIO3 | D2 |
 | KEY2 | GPIO5 | D4 |
 
-There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they should be able to wake the ESP32-S3 from deep sleep (ext0 for one key, ext1 for several). Seeed doesn't document this and it is **not yet tested on this board**.
+There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they can wake the ESP32-S3 from deep sleep through ext1, with the internal pull-ups kept on (`src/keys.cpp`). Seeed doesn't document this; tested by hand on our board on 2026-12-18. A redraw starts about 0.5 s after the key wakes the Frame.
+
+The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
 ## Power
 
@@ -53,6 +55,8 @@ There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they
 - Our battery: 2000 mAh 3.7 V LiPo. It's a backup only, and may be left out if too large for the case.
 
 ## Software
+
+- **The USB port disappears in deep sleep.** To upload firmware, press the reset button first: the Frame then stays awake for about 35 s while it redraws. The serial monitor has to reconnect after each wake-up.
 
 - **Uploading the filesystem** (`pio run -t uploadfs`) fails with "The chip stopped responding" at the first block: the 12 MB LittleFS image is too much for esptool's stub over the S3's native USB. Use the ROM loader: `PLATFORMIO_UPLOAD_FLAGS="--no-stub" pio run -t uploadfs` (about 70 s). Firmware uploads work normally.
 

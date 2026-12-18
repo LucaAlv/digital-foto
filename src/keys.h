@@ -1,0 +1,21 @@
+#pragma once
+#include <optional>
+#include "button_press.h"
+
+// The EE04's three keys and its LED, and waking from deep sleep on a key.
+namespace keys {
+
+// Sets up the keys and the LED. Returns the button that woke the Frame, or
+// nothing if something else did (power-on, reset, the timer).
+std::optional<button_press::Button> begin();
+
+// Waits until the press is known: a short press or a hold.
+button_press::Press waitForPress(button_press::Button button);
+
+void setLed(bool on);
+
+// Deep sleep until a key is pressed. Does not return; the Frame starts again
+// in setup(). Waits first until the keys are released.
+[[noreturn]] void sleepUntilPressed();
+
+}  // namespace keys
