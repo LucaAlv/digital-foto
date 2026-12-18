@@ -32,9 +32,9 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 11. **Drawing a Photo.** Draw a ready-to-draw Crop plus the Caption Strip (name, Caption, notices) in both Orientations. *First visible end-to-end result.*
 
-12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (needs testing, see SPECS.md). Short press vs 5 s hold. Instant corner icon. Ignore or queue presses during a redraw. *Connects the logic from Phase 2 to the hardware.*
+12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (needs testing, see SPECS.md). Short press vs 5 s hold. Instant corner icon. Ignore or queue presses during a redraw. Buttons redraw at night too: the Schedule's `mayRedraw` only limits automatic redraws. *Connects the logic from Phase 2 to the hardware.*
 
-13. **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep about 50, remove deleted ones, and keep working from the Local Stock when offline. Remember the Orientation and the Back history across sleep and power loss. *Makes the Frame self-running.*
+13. **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep about 50, remove deleted ones, and keep working from the Local Stock when offline. Remember the Orientation and the Back history across sleep and power loss. Get the time (NTP or the check-in) and convert it to German local time, summer time included, before passing it to the Schedule's `planWake`, which works in local seconds. *Makes the Frame self-running.*
 
 14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. *Uses the schedule from todo 5.*
 
@@ -42,7 +42,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s, or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
 
-16. **Firmware updates over Wi-Fi.** Nightly check, install into the second slot, roll back if the new version doesn't boot and reach the server. *Must work before the Frame is handed over.*
+16. **Firmware updates over Wi-Fi.** Nightly check, install into the second slot, roll back if the new version doesn't boot and reach the server. The Schedule sleeps from 22:00 to 07:00, so the nightly check needs its own wake-up added to `planWake`. *Must work before the Frame is handed over.*
 
 ## Phase 6: Handover
 
