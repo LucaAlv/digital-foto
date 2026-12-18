@@ -56,9 +56,9 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
 ## Software
 
-- **The USB port disappears in deep sleep.** To upload firmware, press the reset button first: the Frame then stays awake for about 35 s while it redraws. The serial monitor has to reconnect after each wake-up.
+- **The USB port disappears in deep sleep.** To upload firmware, press the reset button first: the Frame then stays awake for about 35 s while it redraws. To keep it awake for longer, hold B (BOOT) on the XIAO, press and release R, then let go of B; press R afterwards to start the Frame. The serial monitor has to reconnect after each wake-up, and while it is open no upload can use the port.
 
-- **Uploading the filesystem** (`pio run -t uploadfs`) fails with "The chip stopped responding" at the first block: the 12 MB LittleFS image is too much for esptool's stub over the S3's native USB. Use the ROM loader: `PLATFORMIO_UPLOAD_FLAGS="--no-stub" pio run -t uploadfs` (about 70 s). Firmware uploads work normally.
+- **Uploading the filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). Firmware uploads work normally.
 
 - **Seeed_GFX** (https://github.com/Seeed-Studio/Seeed_GFX): currently used. It has no JPEG decoding and no built-in dithering. The example `examples/ePaper/reTerminal_SDcard_Bitmap/reTerminal_E1002_SDcard_Color6/dither.{h,cpp}` converts RGB888 to the E6 palette with Floyd-Steinberg, Atkinson, Jarvis or Bayer dithering.
 - **Seeed_GFX2** (https://github.com/Seeed-Studio/Seeed_GFX2): the successor, and where new features go. It lists the 7.3" Spectra 6 panel.

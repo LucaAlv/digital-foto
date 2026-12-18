@@ -125,7 +125,7 @@ void setup() {
         // Nothing to do, so don't spend time on the flash.
     } else if (!LittleFS.begin()) {
         // Without Photos a press changes nothing, not even the state.
-        Serial.println("LittleFS did not mount; run `PLATFORMIO_UPLOAD_FLAGS=\"--no-stub\" pio run -t uploadfs` first");
+        Serial.println("LittleFS did not mount; run `python3 tools/upload_data.py` first");
     } else if (button) {
         const auto press = keys::waitForPress(*button);
         drawing = button_action::apply(*button, press, slideshow, orientation);
