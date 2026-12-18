@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "pretypecheck": "wrangler types --include-runtime",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

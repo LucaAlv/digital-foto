@@ -41,7 +41,16 @@ Response:
 
 ### `GET /api/frame/photos/{id}/{landscape|portrait}`
 
-The ready-to-draw Crop: exactly 192,000 bytes of `application/octet-stream` (800 × 480, 4 bits per pixel, the panel's colour codes; see `crop_format.h`). `404` if the Photo doesn't exist.
+The ready-to-draw Crop: exactly 192,000 bytes of `application/octet-stream`. `404` if the Photo doesn't exist.
+
+The bytes are the panel's frame buffer, so the Frame can `pushImage(0, 0, 800, 480, …)` them without converting:
+
+- 800 × 480 pixels, rows from the top-left, 400 bytes per row.
+- Two pixels per byte, the **left pixel in the high nibble**.
+- Each nibble is a Seeed_GFX colour code: `0x0` white, `0x2` green, `0x6` red, `0xB` yellow, `0xD` blue, `0xF` black.
+- A **portrait** Crop (480 × 800) is turned **clockwise** onto the panel: its top edge runs down the panel's right edge. If the case stands the other way in portrait, flip `PORTRAIT_CLOCKWISE` in `backend/public/js/prepare.js`.
+
+The Upload Page makes these bytes on the phone (ADR 0002) with `prepareCrop`, which crops, scales and Floyd-Steinberg-dithers the Photo against the panel's palette.
 
 ## For the Upload Page
 
