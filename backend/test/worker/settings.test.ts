@@ -124,9 +124,10 @@ describe("Settings", () => {
     ["a string", '"settings"'],
     ["not JSON", "{ nope"],
     ["nothing", ""],
-  ])("refuse a body that is %s", async (_name, body) => {
+  ])("refuse a body that is %s, and change nothing", async (_name, body) => {
+    await put(changed);
     expect((await putRaw(body)).status).toBe(400);
-    expect(await (await getSettings()).json()).toEqual(defaults);
+    expect(await (await getSettings()).json()).toEqual(changed);
   });
 
   describe("that are damaged in storage", () => {
@@ -151,11 +152,17 @@ describe("Settings", () => {
     });
   });
 
-  it("make the check-in fail, not fall back to the defaults, when the bucket can't be read", async () => {
+  const unreadable = async () => {
+    throw new Error("get: Internal error (10001)");
+  };
+  it.each([
+    ["can't be read", unreadable],
+    ["breaks off while it is read", async () => ({ text: unreadable, json: unreadable })],
+  ])("make the check-in fail, not fall back to the defaults, when the stored file %s", async (_name, getStored) => {
     await put(changed);
     const broken = new Proxy(env.PHOTOS, {
       get: (bucket, name) => async (...args: unknown[]) => {
-        if (name === "get" && args[0] === "settings.json") throw new Error("get: Internal error (10001)");
+        if (name === "get" && args[0] === "settings.json") return getStored();
         return (bucket as any)[name](...args);
       },
     });

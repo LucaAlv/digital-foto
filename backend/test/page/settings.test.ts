@@ -51,7 +51,7 @@ describe("Loading the settings", () => {
     });
   });
 
-  it("counts an answer that breaks off, or isn't the settings, as no connection", async () => {
+  it("counts an answer that breaks off as no connection", async () => {
     const load = (answer: () => Response) => loadSettings("x", fakeWorker(answer).fetch);
 
     expect(await load(() => new Response("{ nope"))).toEqual({ status: "failed", reason: "No connection" });

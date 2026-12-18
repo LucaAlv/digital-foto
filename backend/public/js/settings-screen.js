@@ -39,7 +39,7 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
   /** Loading and load failed hide the form, so the defaults are never shown for what is stored. @type {"loading" | "load-failed" | "idle" | "saving"} */
   let state = "loading";
   let problem = "";
-  /** What the Worker holds, as far as this screen knows. @type {Settings | null} */
+  /** What the Worker holds; null when a failed save leaves that open. @type {Settings | null} */
   let stored = null;
   // Counts loads and saves, so an answer that was overtaken by a newer one is dropped.
   let latest = 0;
@@ -51,7 +51,9 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
     quietHours: { from: from.value, to: to.value },
   });
 
-  const changed = () => state === "idle" && JSON.stringify(read()) !== JSON.stringify(stored);
+  /** @param {Settings} a @param {Settings | null} b */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const changed = () => state === "idle" && !same(read(), stored);
 
   /** @param {HTMLSelectElement} select @param {import("./settings.js").Choice[]} choices @param {number | string} current */
   function fillSelect(select, choices, current) {
@@ -107,7 +109,9 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
       state = "load-failed";
       return render();
     }
-    if (quietly && changed()) return; // started choosing while the answer was on its way
+    // Started choosing while the answer was on its way, or nothing is new.
+    if (quietly && (changed() || same(answer.settings, stored))) return;
+    say(""); // a "Saved" was about other values
     stored = answer.settings;
     fill(stored);
     state = "idle";
@@ -120,17 +124,20 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
     const secret = password();
     if (!secret) return onWrongPassword(PASSWORD_CHANGED);
     const settings = read();
-    latest++; // a load still on its way would undo this
+    const mine = ++latest; // a load still on its way would undo this
     state = "saving";
     say("");
     render();
     const answer = await saveSettings(settings, secret);
+    // "Send all" can ask for the password meanwhile; a late answer must not ask again.
+    if (mine !== latest || screen.hidden) return;
     if (answer.status === "wrong password") return onWrongPassword(PASSWORD_CHANGED);
     state = "idle";
     if (answer.status === "ok") {
       stored = settings;
       say(SAVED);
     } else {
+      stored = null; // only the reply may have been lost
       say(`Not saved: ${answer.reason}`, true);
     }
     render();
@@ -140,7 +147,10 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
   // The result belongs to the choices it was about.
   form.addEventListener("change", () => say(""));
 
-  reload.addEventListener("click", () => load());
+  reload.addEventListener("click", () => {
+    heading.focus({ preventScroll: true }); // the button goes away
+    load();
+  });
   back.addEventListener("click", () => {
     if (changed() && !confirm("Leave without saving your changes?")) return;
     onBack();
