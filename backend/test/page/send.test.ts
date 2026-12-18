@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkPassword, sendAll, sizeWarning } from "../../public/js/send.js";
+import { checkPassword, newUploadKey, sendAll, sizeWarning } from "../../public/js/send.js";
 
 const CROP_BYTES = 192_000;
 
 // A Photo ready to send: two Crops and the original, as the Upload Page has them.
 function readyPhoto(fill: number, caption?: string) {
   return {
+    key: `upload-key-of-photo-${fill}`,
     landscape: new Uint8Array(CROP_BYTES).fill(fill),
     portrait: new Uint8Array(CROP_BYTES).fill(fill + 1),
     original: new File([new Uint8Array([0xff, 0xd8, fill])], `IMG_${fill}.jpg`, { type: "image/jpeg" }),
@@ -77,6 +78,16 @@ describe("Send all", () => {
       "Tim's first snow",
       "",
     ]);
+  });
+
+  it("sends each Photo's upload key, so the Worker recognises a retry", async () => {
+    const worker = fakeWorker();
+    await sendAll([readyPhoto(0x10), readyPhoto(0x20)], { from: "Luca", password: "x", caption: "", fetch: worker.fetch });
+    expect(worker.requests.map((r) => r.form.get("key"))).toEqual(["upload-key-of-photo-16", "upload-key-of-photo-32"]);
+  });
+
+  it("makes a different key for every Photo picked", () => {
+    expect(new Set(Array.from({ length: 100 }, newUploadKey)).size).toBe(100);
   });
 
   it("counts a connection lost while the reply arrives as no connection, and carries on", async () => {

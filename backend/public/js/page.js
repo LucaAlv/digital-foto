@@ -2,12 +2,14 @@
 // Crops of each exactly as the Frame will draw them, and sends the batch.
 // The logic lives in the tested modules; this file wires them to the page.
 
+import { setUpAlbum } from "./album-screen.js";
 import { defaultBox, moveBox, zoomBox } from "./crop-box.js";
 import { decodePhoto } from "./decode.js";
+import { $, cloneCard } from "./dom.js";
 import { DecoderUnavailable } from "./heic.js";
 import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
 import { prepareCrop, previewCrop } from "./prepare.js";
-import { checkPassword, sendAll, sizeWarning } from "./send.js";
+import { checkPassword, newUploadKey, sendAll, sizeWarning } from "./send.js";
 import { drawStrip, STRIP_HEIGHT } from "./strip.js";
 
 /**
@@ -20,6 +22,7 @@ import { drawStrip, STRIP_HEIGHT } from "./strip.js";
  * One picked Photo on its way to the Frame.
  * @typedef {object} Item
  * @property {File} file
+ * @property {string} key the same for every try at sending it
  * @property {"preparing" | "ready" | "too-large" | "unreadable" | "offline" | "sending" | "sent" | "failed"} state
  *   "offline": the HEIC decoder it needs didn't load, so preparing can be tried again
  * @property {string} [reason] why it failed
@@ -45,19 +48,12 @@ let preparing = Promise.resolve();
 
 // ---------------------------------------------------------------- screens --
 
-/** @param {"who" | "password" | "batch" | "editor"} id */
+/** @param {"who" | "password" | "batch" | "editor" | "album"} id */
 function show(id) {
   for (const screen of document.querySelectorAll(".screen")) {
     /** @type {HTMLElement} */ (screen).hidden = screen.id !== id;
   }
   window.scrollTo(0, 0);
-}
-
-/** @template {Element} [E=HTMLElement] @param {string} selector @param {ParentNode} [root] @returns {E} */
-function $(selector, root = document) {
-  const found = root.querySelector(selector);
-  if (!found) throw new Error(`Missing ${selector}`);
-  return /** @type {E} */ (found);
 }
 
 /** @param {HTMLElement} screen @param {string} text */
@@ -75,6 +71,7 @@ function next() {
   $(".name", $("#batch")).textContent = name;
   show("batch");
   render(); // the Caption Strips carry the name
+  album.refresh(); // for the Frame Status line
 }
 
 function askName() {
@@ -138,12 +135,9 @@ picker.addEventListener("change", () => {
 
 /** @param {File} file */
 function addPhoto(file) {
-  const template = /** @type {HTMLTemplateElement} */ ($("#card"));
-  const card = /** @type {HTMLLIElement} */ (
-    /** @type {DocumentFragment} */ (template.content.cloneNode(true)).firstElementChild
-  );
+  const card = cloneCard("#card");
   /** @type {Item} */
-  const item = { file, state: "preparing", card };
+  const item = { file, key: newUploadKey(), state: "preparing", card };
   batch.push(item);
   $(".cards").append(card);
 
@@ -285,6 +279,7 @@ $("[data-action=send-all]").addEventListener("click", async () => {
 
   const result = await sendAll(
     toSend.map((item) => ({
+      key: item.key,
       landscape: /** @type {Crops} */ (item.crops).landscape,
       portrait: /** @type {Crops} */ (item.crops).portrait,
       original: item.file,
@@ -334,6 +329,26 @@ async function keepScreenOn() {
     return undefined;
   }
 }
+
+// ----------------------------------------------------------------- album --
+
+const album = setUpAlbum({
+  password: () => loadIdentity(storage).password,
+  onWrongPassword() {
+    forgetPassword(storage);
+    askPassword("The family password has changed. Type the new one.");
+  },
+});
+
+$("[data-action=all-photos]").addEventListener("click", () => {
+  show("album");
+  album.open();
+});
+
+$("[data-action=back]").addEventListener("click", () => {
+  show("batch");
+  render();
+});
 
 // ---------------------------------------------------------------- editor --
 

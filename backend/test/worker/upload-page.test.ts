@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { sendAll, sizeWarning } from "../../public/js/send.js";
+import { deletePhoto, loadAlbum, loadCrop, restorePhoto } from "../../public/js/album.js";
+import { newUploadKey, sendAll, sizeWarning } from "../../public/js/send.js";
 
 // The Upload Page's own sending code, talking to the real Worker: catches the
 // page and the API drifting apart.
@@ -12,6 +13,7 @@ const toWorker = (url: string, init: RequestInit) => SELF.fetch(new URL(url, BAS
 
 function readyPhoto(fill: number, caption?: string) {
   return {
+    key: newUploadKey(),
     landscape: new Uint8Array(CROP_BYTES).fill(fill),
     portrait: new Uint8Array(CROP_BYTES).fill(fill + 1),
     original: new File([new Uint8Array([0xff, 0xd8, fill])], `IMG_${fill}.jpg`, { type: "image/jpeg" }),
@@ -27,6 +29,19 @@ async function photosOnTheFrame() {
   });
   return ((await res.json()) as { photos: unknown[] }).photos;
 }
+
+describe("Managing from the Upload Page", () => {
+  it("lists, deletes and restores what was sent", async () => {
+    const password = "test-family-password";
+    await sendAll([readyPhoto(0x11, "Snow")], { from: "Luca", password, caption: "", fetch: toWorker });
+
+    expect(await deletePhoto(1, password, toWorker)).toEqual({ status: "ok" });
+    expect(await loadAlbum(password, toWorker)).toMatchObject({ status: "ok", photos: [], trash: [{ id: 1, caption: "Snow" }] });
+    expect(await restorePhoto(1, password, toWorker)).toEqual({ status: "ok" });
+    expect(await loadAlbum(password, toWorker)).toMatchObject({ status: "ok", photos: [{ id: 1 }], trash: [] });
+    expect(await loadCrop({ id: 1, version: "a" }, password, toWorker)).toEqual({ status: "ok", bytes: new Uint8Array(CROP_BYTES).fill(0x11) });
+  });
+});
 
 describe("Sending from the Upload Page", () => {
   it("reaches the Frame with the name, Captions and Crops, in the order picked", async () => {
@@ -70,6 +85,22 @@ describe("Sending from the Upload Page", () => {
 
     expect(outcomes.map((outcome) => outcome.status)).toEqual(["sent", "failed"]);
     expect(photos.map((photo) => sizeWarning(photo.original) !== null)).toEqual([false, true]);
+  });
+
+  it("doesn't store a Photo twice when the reply got lost and it is sent again", async () => {
+    const photo = readyPhoto(0x11);
+    const options = { from: "Luca", password: "test-family-password", caption: "" };
+    const losingTheReply = async (url: string, init: RequestInit) => {
+      await (await toWorker(url, init)).arrayBuffer();
+      throw new TypeError("Load failed");
+    };
+
+    const first = await sendAll([photo], { ...options, fetch: losingTheReply });
+    expect(first.outcomes).toEqual([{ status: "failed", reason: "No connection" }]);
+    const second = await sendAll([photo], { ...options, fetch: toWorker });
+
+    expect(second.outcomes).toEqual([{ status: "sent", id: 1 }]);
+    expect(await photosOnTheFrame()).toHaveLength(1);
   });
 
   it("stores nothing with a wrong password", async () => {

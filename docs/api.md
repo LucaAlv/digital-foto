@@ -34,14 +34,14 @@ Response:
 }
 ```
 
-- `photos`: every Photo, **oldest first**. Ids are positive integers that fit a `uint32`, and a newer Photo always has a higher id. This is the list `Slideshow::sync` takes. A Photo missing from the list has been deleted.
+- `photos`: every Photo, **oldest first**. Ids are positive integers that fit a `uint32`, and a newer Photo always has a higher id. This is the list `Slideshow::sync` takes. A Photo missing from the list has been deleted. One that comes back was restored, and counts as a New Photo. A Photo deleted and restored between two check-ins never went missing, so nothing changes for the Frame.
 - `caption` is `""` when there is none.
 - `schedule`: the values from PRODUCT.md. `slideshowEveryMinutes: 0` means the Slideshow is paused. `timezone` is a POSIX TZ string for `configTzTime()`.
 - `time`: the server's clock in Unix seconds, so the Frame needs no separate NTP request.
 
 ### `GET /api/frame/photos/{id}/{landscape|portrait}`
 
-The ready-to-draw Crop: exactly 192,000 bytes of `application/octet-stream`. `404` if the Photo doesn't exist.
+The ready-to-draw Crop: exactly 192,000 bytes of `application/octet-stream`. `404` if the Photo doesn't exist. A Photo in the trash still answers, so a delete between the check-in and the download does no harm.
 
 The bytes are the panel's frame buffer, so the Frame can `pushImage(0, 0, 800, 480, …)` them without converting:
 
@@ -58,12 +58,38 @@ The Upload Page makes these bytes on the phone (ADR 0002) with `prepareCrop`, wh
 
 `multipart/form-data` with:
 
+- `key`: the upload key, 16 to 64 letters, digits, `_` or `-`. The Upload Page makes one per picked Photo and sends the same one on every try, so a retry after a lost reply or a half-finished upload replaces the first try, all of it or nothing, and returns the same id. It also takes the Photo out of the trash. Optional: without it, every request adds a Photo.
 - `from`: the Family Member's name (required, at most 40 characters; surrounding spaces are trimmed).
 - `caption`: optional, at most 100 characters.
 - `landscape`, `portrait`: the two Crops, each exactly 192,000 bytes.
 - `original`: the original image file, at most 10 MB. The Upload Page warns about a larger one when it is picked.
 
 `201 { "id": 13 }`, or `400` with a short reason as text. Nothing is stored on `400`.
+
+### `GET /api/photos`
+
+All Photos and the trash, both **newest first**. Times are Unix seconds.
+
+```json
+{
+  "photos": [{ "id": 12, "from": "Luca", "caption": "Christmas at home", "sent": 1797500000, "version": "0b6e…" }],
+  "trash": [{ "id": 11, "from": "Anna", "caption": "", "sent": 1797400000, "version": "93fa…", "deleted": 1797490000 }]
+}
+```
+
+`version` changes when the Photo is sent again, and its Crops with it.
+
+### `GET /api/photos/{id}/{landscape|portrait}`
+
+The same bytes the Frame gets, for the preview; also for a Photo in the trash. The phone may keep them for a day, so the Upload Page adds `?v=<version>`, which the Worker ignores. Each counts towards the 100 requests a minute, so the Upload Page loads 12 at a time.
+
+### `DELETE /api/photos/{id}`
+
+Moves the Photo to the trash, where it stays for 30 days. `204`, also if it is there already, or `404` if there is no such Photo.
+
+### `POST /api/photos/{id}/restore`
+
+Takes it out again. `204`, also if it wasn't in the trash, or `404` if it is gone for good: its 30 days are over, even if the clean-up hasn't run yet.
 
 ### `GET /api/frame-status`
 
@@ -81,8 +107,12 @@ One private R2 bucket:
 
 | Key | What |
 |---|---|
-| `photos/<id, 10 digits>/landscape` | landscape Crop |
-| `photos/<id, 10 digits>/portrait` | portrait Crop |
-| `photos/<id, 10 digits>/original` | the original; the name and Caption are its custom metadata |
+| `photos/<id, 10 digits>/<crops>/landscape` | landscape Crop; `<crops>` is a new name for every try |
+| `photos/<id, 10 digits>/<crops>/portrait` | portrait Crop |
+| `photos/<id, 10 digits>/original` | the original; the name and Caption are its custom metadata, and so is `crops`: which Crops are the Photo's. Written last, so it switches the whole Photo at once. Photos from before that have no `crops`, and their Crops right in the folder |
+| `trash/<id, 10 digits>` | empty; its Photo is in the trash since this was written |
+| `uploads/<upload key>` | the id given to that upload |
 | `next-photo-id` | the next id, advanced with a conditional write so two uploads at once never share an id |
 | `frame-status.json` | the last Frame Status |
+
+Once a day (`triggers` in `wrangler.jsonc`) a clean-up removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days.

@@ -49,6 +49,7 @@
           <h1>Hi, <span class="name"></span></h1>
           <button class="quiet" type="button" data-action="not-me">Not you?</button>
         </header>
+        <p class="frame-status"></p>
 
         <label class="pick primary">
           <input type="file" accept="image/*" multiple />
@@ -56,6 +57,8 @@
         </label>
         <p class="problem" role="alert" hidden></p>
         <p class="hint" data-empty>Each Photo gets a landscape and a portrait version, already in the Frame's six colours. Tap one to move or zoom it.</p>
+
+        <button class="quiet all-photos" type="button" data-action="all-photos">All Photos</button>
 
         <div class="shared-caption" hidden>
           <label for="shared-caption">Caption for all <span class="optional">optional</span></label>
@@ -68,6 +71,20 @@
           <p class="summary" role="status"></p>
           <button class="primary" type="button" data-action="send-all">Send all</button>
         </footer>
+      </section>
+
+      <!-- Everything on the Frame, and what was deleted lately. -->
+      <section id="album" class="screen" hidden>
+        <header class="album-bar">
+          <button class="quiet" type="button" data-action="back">Back</button>
+          <button class="quiet" type="button" data-action="toggle-trash">Recently deleted</button>
+        </header>
+        <h1>All Photos</h1>
+        <p class="frame-status"></p>
+        <p class="album-note" role="status"></p>
+        <ol class="album-cards"></ol>
+        <button class="quiet more" type="button" data-action="more" hidden>Show more</button>
+        <p class="album-message" role="status" tabindex="-1"></p>
       </section>
 
       <!-- Moving and zooming one Crop. -->
@@ -101,6 +118,21 @@
         <div class="card-row">
           <input class="caption" maxlength="100" enterkeyhint="done" aria-label="Caption for this Photo" placeholder="No caption" />
           <button class="quiet remove" type="button" aria-label="Remove this Photo">Remove</button>
+        </div>
+      </li>
+    </template>
+
+    <template id="album-card">
+      <li class="card album-card">
+        <div class="preview"><canvas width="400" height="240" role="img"></canvas></div>
+        <p class="status" role="status"></p>
+        <button class="quiet retry" type="button" hidden>Try again</button>
+        <div class="card-row">
+          <div class="album-text">
+            <p class="album-caption"></p>
+            <p class="album-details"></p>
+          </div>
+          <button class="quiet change" type="button">Delete</button>
         </div>
       </li>
     </template>

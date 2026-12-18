@@ -56,7 +56,7 @@ A web page that can be saved to the phone's home screen, protected by one shared
 
 It also shows:
 
-- **All Photos**, where any Family Member can delete any Photo. Deleted Photos go to a trash that keeps them for 30 days.
+- **All Photos**, where any Family Member can delete any Photo. Deleted Photos go to a trash that keeps them for 30 days; until then, any Family Member can restore them. A restored Photo appears on the Frame as a New Photo, unless it was restored before the Frame noticed it was gone.
 - **Frame Status**: "Frame last checked in 12 min ago · on mains power · showing: Christmas at home".
 
 ## Backend

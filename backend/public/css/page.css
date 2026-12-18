@@ -307,6 +307,93 @@ form .primary {
   display: none;
 }
 
+/* ---- All Photos ---- */
+
+.frame-status {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.frame-status:empty,
+.album-note:empty,
+.album-caption:empty,
+.album-message:empty {
+  display: none;
+}
+
+.all-photos,
+.more {
+  display: block;
+  margin: 0 auto 16px;
+}
+
+.more {
+  margin: 16px auto 0;
+}
+
+.album-bar {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -12px 8px; /* the buttons' text lines up with the page */
+}
+
+.album-note {
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+
+.album-note.problem {
+  color: var(--problem);
+}
+
+.album-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+}
+
+.album-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.album-text p {
+  margin: 0;
+}
+
+.album-caption {
+  font-weight: 600;
+}
+
+.album-details {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.change {
+  flex: none;
+}
+
+/* Stays in view, wherever in the list the tap was. */
+.album-message {
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  margin: 20px 0 0;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.album-message:focus {
+  outline: none;
+}
+
 /* ---- editor ---- */
 
 #editor {
