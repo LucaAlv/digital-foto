@@ -34,6 +34,7 @@ A redraw takes about 35 s and the panel can't update a part of itself, so no ico
 | New Photo arrives | shown automatically at the next check | shown at the next check |
 
 - The Slideshow shuffles: every Photo once, in random order, before any repeats.
+- The numbers above are the defaults. Family Members change the mains intervals and the quiet hours on the Upload Page (Settings); the battery values stay fixed.
 - The schedule values live on the server; the Frame fetches them with each check.
 - A battery icon appears in the Caption Strip only when the battery is low.
 

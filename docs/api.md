@@ -37,7 +37,7 @@ Response:
 - `photos`: every Photo, **oldest first**. Ids are positive integers that fit a `uint32`, and a newer Photo always has a higher id. This is the list `Slideshow::sync` takes. A Photo missing from the list has been deleted. One that comes back was restored, and counts as a New Photo. A Photo deleted and restored between two check-ins never went missing, so nothing changes for the Frame.
 - `caption` is `""` when there is none.
 - `version` changes when the Photo is sent again, and its Crops with it, while the id stays. The Frame then downloads the Crops again. It can be `""`.
-- `schedule`: the values from PRODUCT.md. `slideshowEveryMinutes: 0` means the Slideshow is paused. `timezone` is a POSIX TZ string for `configTzTime()`.
+- `schedule`: the values from PRODUCT.md. `mains` and `quietHours` are the family's [settings](#get-apisettings), or the defaults when none are saved or the stored ones are unusable; `battery` and `timezone` are fixed in the Worker (`src/schedule.ts`). If the bucket can't be read, the check-in fails with `500` rather than send the defaults, and the Frame keeps its last values. `slideshowEveryMinutes: 0` means the Slideshow is paused. `timezone` is a POSIX TZ string for `configTzTime()`.
 - The Frame refuses the whole reply, as if it were offline, if a value it uses is missing or makes no sense. So `checkEveryMinutes` must be at least 1. `quietHours` can't start after midnight: `"22:00"` to `"07:00"` and `"00:00"` to `"07:00"` work, `"01:00"` to `"07:00"` doesn't. `timezone` can't be a name like `Europe/Berlin`, and summer time needs both its dates. Those must have the form `M3.5.0` or `M3.5.0/3` (month, week, weekday, and the hour it changes, from 0 to 24); the other POSIX forms, `J60` and `59`, and hours outside that range, such as `/-1`, don't work.
 - `time`: the server's clock in Unix seconds, so the Frame needs no separate NTP request.
 
@@ -103,6 +103,31 @@ Takes it out again. `204`, also if it wasn't in the trash, or `404` if it is gon
 
 `lastCheckIn` is Unix seconds.
 
+### `GET /api/settings`
+
+What the family has chosen for the Frame's schedule on mains power, and its quiet hours. The defaults (PRODUCT.md, "Schedule") until someone saves:
+
+```json
+{
+  "slideshowEveryMinutes": 180,
+  "checkEveryMinutes": 15,
+  "quietHours": { "from": "22:00", "to": "07:00" }
+}
+```
+
+### `PUT /api/settings`
+
+Replaces all of them, with the same JSON. `204`, or `400` with the reason as text and nothing stored. Only these fields are kept; the rest of the body is ignored. Limits, which keep every reply one the Frame accepts (see the check-in above):
+
+| Field | Allowed |
+|---|---|
+| `slideshowEveryMinutes` | `0` (paused), or a whole number from 30 to 1440 |
+| `checkEveryMinutes` | a whole number from 5 to 240 |
+| `quietHours.from` | `HH:MM` from `18:00` to `23:59`, or `00:00` |
+| `quietHours.to` | `HH:MM` from `04:00` to `12:00` |
+
+The Upload Page offers only some of these (`public/js/settings.js`). Two people saving within moments don't merge: the last save wins. `timezone` and the battery values aren't settings.
+
 ## Storage
 
 One private R2 bucket:
@@ -116,5 +141,6 @@ One private R2 bucket:
 | `uploads/<upload key>` | the id given to that upload |
 | `next-photo-id` | the next id, advanced with a conditional write so two uploads at once never share an id |
 | `frame-status.json` | the last Frame Status |
+| `settings.json` | the family's settings; missing or unusable, the defaults apply |
 
 Once a day (`triggers` in `wrangler.jsonc`) a clean-up removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days.
