@@ -24,7 +24,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 8. **Browser-side preparation.** Crop and dither a Photo to the 6-colour palette in the browser, producing the ready-to-draw 192,000-byte format. Check the result against a real panel. *Heart of the Upload Page; see ADR 0002.*
 
-9. **Upload Page: sending.** Ask the name once, pick several Photos, two crop boxes each with one-tap default, Caption, "Send all". Works when saved to the home screen. *What the family uses.*
+9. **Upload Page: sending.** Ask the name once, pick several Photos, two crop boxes each with one-tap default, Caption, "Send all". The preview must show the Caption Strip: the Frame paints it white over the bottom 56 px of each Crop (`caption_strip::kHeight`), in portrait along the portrait's own bottom edge. Works when saved to the home screen. *What the family uses.*
 
 10. **Upload Page: managing.** All Photos, delete with a 30-day trash, Frame Status line. *Completes the family side.*
 
@@ -32,7 +32,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 11. **Drawing a Photo.** Draw a ready-to-draw Crop plus the Caption Strip (name, Caption, notices) in both Orientations. *First visible end-to-end result.*
 
-12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (needs testing, see SPECS.md). Short press vs 5 s hold. Instant corner icon. Ignore or queue presses during a redraw. Buttons redraw at night too: the Schedule's `mayRedraw` only limits automatic redraws. *Connects the logic from Phase 2 to the hardware.*
+12. **Buttons and deep sleep.** Wake from deep sleep on any of the three keys (needs testing, see SPECS.md). Short press vs 5 s hold. Instant corner icon (but a full refresh measured 34.5 s and partial refresh isn't supported, so "within about a second" needs a new plan). Ignore or queue presses during a redraw. Buttons redraw at night too: the Schedule's `mayRedraw` only limits automatic redraws. *Connects the logic from Phase 2 to the hardware.*
 
 13. **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep about 50, remove deleted ones, and keep working from the Local Stock when offline. Remember the Orientation and the Back history across sleep and power loss. Get the time (NTP or the check-in) and convert it to German local time, summer time included, before passing it to the Schedule's `planWake`, which works in local seconds. Keep the Slideshow's state across sleep too (New Photo Queue, the Photos shown this round, the random state), plus the last check and last change times the Schedule needs. Only sync the Slideshow with the server's full Photo list: a sync with just the Local Stock would treat every missing Photo as deleted. *Makes the Frame self-running.*
 

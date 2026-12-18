@@ -31,7 +31,7 @@ The Sense board id (`seeed-xiao-esp32-s3-sense`) builds, but it uses only 8 MB o
 | Pixel format | 4 bits per pixel, 2 pixels per byte |
 | Colour codes | `0x0` white, `0x2` green, `0x6` red, `0xB` yellow, `0xD` blue, `0xF` black |
 | Frame size | 800 × 480 / 2 = **192,000 bytes** |
-| Full refresh | about 12–15 s (Seeed); users measured over 20 s; slower in the cold |
+| Full refresh | about 12–15 s (Seeed); users measured over 20 s; slower in the cold. **Ours: `epaper.update()` takes 34.5 s** (wake, sending the buffer, refresh, sleep; measured 2026-12-18 at room temperature) |
 | Partial refresh | not supported (forcing it makes the whites drift blue) |
 
 ## Buttons (EE04)
@@ -53,6 +53,8 @@ There is also a reset button. All three keys are RTC GPIOs (GPIO0–21), so they
 - Our battery: 2000 mAh 3.7 V LiPo. It's a backup only, and may be left out if too large for the case.
 
 ## Software
+
+- **Uploading the filesystem** (`pio run -t uploadfs`) fails with "The chip stopped responding" at the first block: the 12 MB LittleFS image is too much for esptool's stub over the S3's native USB. Use the ROM loader: `PLATFORMIO_UPLOAD_FLAGS="--no-stub" pio run -t uploadfs` (about 70 s). Firmware uploads work normally.
 
 - **Seeed_GFX** (https://github.com/Seeed-Studio/Seeed_GFX): currently used. It has no JPEG decoding and no built-in dithering. The example `examples/ePaper/reTerminal_SDcard_Bitmap/reTerminal_E1002_SDcard_Color6/dither.{h,cpp}` converts RGB888 to the E6 palette with Floyd-Steinberg, Atkinson, Jarvis or Bayer dithering.
 - **Seeed_GFX2** (https://github.com/Seeed-Studio/Seeed_GFX2): the successor, and where new features go. It lists the 7.3" Spectra 6 panel.
