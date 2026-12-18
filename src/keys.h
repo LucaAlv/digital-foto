@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <optional>
 #include "button_press.h"
 
@@ -14,8 +15,9 @@ button_press::Press waitForPress(button_press::Button button);
 
 void setLed(bool on);
 
-// Deep sleep until a key is pressed. Does not return; the Frame starts again
-// in setup(). Waits first until the keys are released.
-[[noreturn]] void sleepUntilPressed();
+// Deep sleep until a key is pressed, for this many seconds at most. Does not
+// return; the Frame starts again in setup(). Waits first until the keys are
+// released. With a jammed key it wakes every minute.
+[[noreturn]] void sleepUntilPressed(std::int64_t seconds);
 
 }  // namespace keys

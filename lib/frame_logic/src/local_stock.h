@@ -28,9 +28,9 @@ struct Plan {
 };
 
 // existing: every Photo on the server, oldest first. stocked: those in flash
-// now, each with the version the server listed before its download. needed: what the buttons can reach, most important first (the Photo on
-// screen, the Back history, the New Photo Queue). The stock holds the needed
-// Photos, then the newest ones.
+// now, each with the version the server listed before its download. needed: what
+// the buttons and the Slideshow will reach, most important first
+// (Slideshow::needed). The stock holds the needed Photos, then the newest ones.
 Plan plan(const std::vector<Photo>& existing, const std::vector<Photo>& stocked,
           const std::vector<PhotoId>& needed, std::size_t capacity = kCapacity);
 

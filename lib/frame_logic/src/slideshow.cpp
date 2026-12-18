@@ -1,77 +1,33 @@
 #include "slideshow.h"
 
 #include <algorithm>
+#include "saved_bytes.h"
 
 namespace {
 bool contains(const std::vector<PhotoId>& photos, PhotoId photo) {
     return std::find(photos.begin(), photos.end(), photo) != photos.end();
 }
 
-// The saved state is a row of little-endian 32-bit words: this version, the
-// single values, each list with its length first, and a CRC-32 of all that.
-// Count the version up when the layout changes.
+void erase(std::vector<PhotoId>& photos, PhotoId photo) {
+    photos.erase(std::remove(photos.begin(), photos.end(), photo), photos.end());
+}
+
+// Spreads the bits all over the word (MurmurHash3's last step). Different
+// numbers stay different.
+std::uint32_t mixed(std::uint32_t bits) {
+    bits = (bits ^ bits >> 16) * 0x85EBCA6B;
+    bits = (bits ^ bits >> 13) * 0xC2B2AE35;
+    return bits ^ bits >> 16;
+}
+
+// An odd step, so the seeds repeat only after 2^32 rounds.
+std::uint32_t nextSeed(std::uint32_t seed) { return seed + 0x9E3779B9; }
+
+// Count this up when what save() writes changes.
 constexpr std::uint32_t kSaveVersion = 1;
-constexpr std::size_t kWordBytes = 4;
+}  // namespace
 
-std::uint32_t crc32(const std::uint8_t* bytes, std::size_t count) {
-    std::uint32_t crc = 0xFFFFFFFF;
-    for (std::size_t i = 0; i < count; ++i) {
-        crc ^= bytes[i];
-        for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
-    }
-    return ~crc;
-}
-
-void putWord(std::vector<std::uint8_t>& bytes, std::uint32_t word) {
-    for (int shift = 0; shift < 32; shift += 8) {
-        bytes.push_back(static_cast<std::uint8_t>(word >> shift));
-    }
-}
-
-void putList(std::vector<std::uint8_t>& bytes, const std::vector<PhotoId>& photos) {
-    putWord(bytes, static_cast<std::uint32_t>(photos.size()));
-    for (PhotoId photo : photos) putWord(bytes, photo);
-}
-
-std::uint32_t wordAt(const std::uint8_t* bytes) {
-    std::uint32_t word = 0;
-    for (int i = 0; i < 4; ++i) word |= static_cast<std::uint32_t>(bytes[i]) << (8 * i);
-    return word;
-}
-
-// Reads words one after the other; ok turns false on reading past the end.
-struct Reader {
-    const std::uint8_t* bytes;
-    std::size_t wordsLeft;
-    bool ok = true;
-
-    std::uint32_t word() {
-        if (wordsLeft == 0) {
-            ok = false;
-            return 0;
-        }
-        std::uint32_t value = wordAt(bytes);
-        bytes += kWordBytes;
-        --wordsLeft;
-        return value;
-    }
-
-    std::vector<PhotoId> list() {
-        std::vector<PhotoId> photos;
-        std::uint32_t length = word();
-        if (length > wordsLeft) {
-            ok = false;
-            return photos;
-        }
-        photos.reserve(length);
-        for (std::uint32_t i = 0; i < length; ++i) photos.push_back(word());
-        return photos;
-    }
-};
-}
-
-// xorshift32 must never hold 0, or it would return 0 forever.
-Slideshow::Slideshow(std::uint32_t seed) : randomState_(seed != 0 ? seed : 1) {}
+Slideshow::Slideshow(std::uint32_t seed) : roundSeed_(seed) {}
 
 // Drops Photos from the Back history, and repeats that then follow each other,
 // or Back would redraw the Photo on screen. current_ stays at the current Photo
@@ -92,10 +48,11 @@ void Slideshow::filterBackHistory(Keep keep) {
 }
 
 void Slideshow::sync(const std::vector<PhotoId>& photos) {
-    newPhotoQueue_.erase(
-        std::remove_if(newPhotoQueue_.begin(), newPhotoQueue_.end(),
-                       [&](PhotoId queued) { return !contains(photos, queued); }),
-        newPhotoQueue_.end());
+    for (auto* list : {&newPhotoQueue_, &shownThisRound_}) {
+        list->erase(std::remove_if(list->begin(), list->end(),
+                                   [&](PhotoId photo) { return !contains(photos, photo); }),
+                    list->end());
+    }
     if (synced_) {
         for (PhotoId photo : photos) {
             if (!contains(photos_, photo)) newPhotoQueue_.push_back(photo);
@@ -107,32 +64,81 @@ void Slideshow::sync(const std::vector<PhotoId>& photos) {
     synced_ = true;
 }
 
-bool Slideshow::hasNewPhoto() const { return !newPhotoQueue_.empty(); }
+bool Slideshow::hasNewPhoto(const std::vector<PhotoId>& stocked) const {
+    return std::any_of(newPhotoQueue_.begin(), newPhotoQueue_.end(),
+                       [&](PhotoId queued) { return contains(stocked, queued); });
+}
 
-std::optional<PhotoId> Slideshow::next() {
-    if (hasNewPhoto()) {
-        PhotoId photo = newPhotoQueue_.front();
-        newPhotoQueue_.erase(newPhotoQueue_.begin());
-        return show(photo);
+// Every Photo, in the order of the round with this seed. The order depends only
+// on the seed and the ids, so the Frame can download Photos before their turn,
+// and added or deleted Photos don't shuffle the others again.
+std::vector<PhotoId> Slideshow::shuffled(std::uint32_t seed) const {
+    const auto rank = [&](PhotoId photo) { return mixed(photo ^ mixed(seed)); };
+    std::vector<PhotoId> photos = photos_;
+    std::sort(photos.begin(), photos.end(),
+              [&](PhotoId a, PhotoId b) { return rank(a) < rank(b); });
+    return photos;
+}
+
+// The Photos not shown yet this round, the next one first.
+std::vector<PhotoId> Slideshow::restOfRound() const {
+    std::vector<PhotoId> photos;
+    for (PhotoId photo : shuffled(roundSeed_)) {
+        if (!contains(shownThisRound_, photo)) photos.push_back(photo);
     }
-    if (current_ + 1 < backHistory_.size()) return backHistory_[++current_];
-    if (photos_.empty()) return std::nullopt;
+    return photos;
+}
+
+std::optional<PhotoId> Slideshow::next(const std::vector<PhotoId>& stocked) {
+    for (PhotoId queued : newPhotoQueue_) {
+        if (!contains(stocked, queued)) continue;
+        erase(newPhotoQueue_, queued);
+        return show(queued);
+    }
+    for (std::size_t i = current_ + 1; i < backHistory_.size(); ++i) {
+        if (!contains(stocked, backHistory_[i])) continue;
+        current_ = i;
+        return backHistory_[i];
+    }
 
     // Not the Photo on screen: redrawing it would look like nothing happened.
     const std::optional<PhotoId> onScreen = current();
-    std::vector<PhotoId> candidates;
-    for (PhotoId photo : photos_) {
-        if (photo != onScreen && !contains(shownThisRound_, photo)) candidates.push_back(photo);
-    }
-    if (candidates.empty()) {
-        shownThisRound_.clear();
-        for (PhotoId photo : photos_) {
-            if (photo != onScreen) candidates.push_back(photo);
+    const auto firstToShow = [&](const std::vector<PhotoId>& photos) {
+        const auto found = std::find_if(photos.begin(), photos.end(), [&](PhotoId photo) {
+            return photo != onScreen && contains(stocked, photo);
+        });
+        return found != photos.end() ? std::optional<PhotoId>(*found) : std::nullopt;
+    };
+    const std::vector<PhotoId> rest = restOfRound();
+    if (const auto photo = firstToShow(rest)) return show(*photo);
+    if (rest.empty()) {
+        if (const auto photo = firstToShow(shuffled(nextSeed(roundSeed_)))) {
+            roundSeed_ = nextSeed(roundSeed_);
+            shownThisRound_.clear();
+            return show(*photo);
         }
     }
-    if (candidates.empty()) candidates = photos_;  // it is the only Photo
-    return show(candidates[random(static_cast<std::uint32_t>(candidates.size()))]);
+    // The rest of the round is missing from the stock. The repeat still counts
+    // as shown, so the missing Photos come first once they are in stock.
+    if (const auto photo = firstToShow(shownThisRound_)) return show(*photo);
+    if (onScreen && contains(stocked, *onScreen)) return show(*onScreen);  // it is the only one
+    return std::nullopt;
 }
+
+std::vector<PhotoId> Slideshow::needed() const {
+    std::vector<PhotoId> needed;
+    const auto add = [&](PhotoId photo) {
+        if (!contains(needed, photo)) needed.push_back(photo);
+    };
+    if (const auto onScreen = current()) add(*onScreen);
+    std::for_each(backHistory_.rbegin(), backHistory_.rend(), add);
+    for (PhotoId photo : newPhotoQueue_) add(photo);
+    for (PhotoId photo : restOfRound()) add(photo);
+    for (PhotoId photo : shuffled(nextSeed(roundSeed_))) add(photo);
+    return needed;
+}
+
+bool Slideshow::has(PhotoId photo) const { return contains(photos_, photo); }
 
 std::optional<PhotoId> Slideshow::back() {
     if (current_ == 0) return std::nullopt;
@@ -140,19 +146,12 @@ std::optional<PhotoId> Slideshow::back() {
 }
 
 PhotoId Slideshow::show(PhotoId photo) {
+    erase(shownThisRound_, photo);
     shownThisRound_.push_back(photo);
     if (backHistory_.empty() || backHistory_.back() != photo) backHistory_.push_back(photo);
     if (backHistory_.size() > kBackHistoryLength) backHistory_.erase(backHistory_.begin());
     current_ = backHistory_.size() - 1;
     return photo;
-}
-
-// A number in [0, below), from xorshift32: tiny state, same on every platform.
-std::uint32_t Slideshow::random(std::uint32_t below) {
-    randomState_ ^= randomState_ << 13;
-    randomState_ ^= randomState_ >> 17;
-    randomState_ ^= randomState_ << 5;
-    return randomState_ % below;
 }
 
 std::optional<PhotoId> Slideshow::current() const {
@@ -170,36 +169,31 @@ void Slideshow::couldNotDraw(const Slideshow& before) {
 }
 
 std::vector<std::uint8_t> Slideshow::save() const {
-    std::vector<std::uint8_t> bytes;
-    putWord(bytes, kSaveVersion);
-    putWord(bytes, randomState_);
-    putWord(bytes, synced_ ? 1 : 0);
-    putWord(bytes, static_cast<std::uint32_t>(current_));
-    putList(bytes, photos_);
-    putList(bytes, newPhotoQueue_);
-    putList(bytes, shownThisRound_);
-    putList(bytes, backHistory_);
-    putWord(bytes, crc32(bytes.data(), bytes.size()));
-    return bytes;
+    saved_bytes::Writer writer;
+    writer.word(kSaveVersion);
+    writer.word(roundSeed_);
+    writer.word(synced_ ? 1 : 0);
+    writer.word(static_cast<std::uint32_t>(current_));
+    writer.list(photos_);
+    writer.list(newPhotoQueue_);
+    writer.list(shownThisRound_);
+    writer.list(backHistory_);
+    return writer.finish();
 }
 
 std::optional<Slideshow> Slideshow::restore(const std::vector<std::uint8_t>& saved) {
-    if (saved.size() < kWordBytes || saved.size() % kWordBytes != 0) return std::nullopt;
-    const std::size_t contentBytes = saved.size() - kWordBytes;
-    if (crc32(saved.data(), contentBytes) != wordAt(saved.data() + contentBytes)) {
+    auto reader = saved_bytes::Reader::open(saved);
+    if (!reader || reader->word() != kSaveVersion) return std::nullopt;
+    Slideshow slideshow(reader->word());
+    slideshow.synced_ = reader->word() != 0;
+    slideshow.current_ = reader->word();
+    slideshow.photos_ = reader->list();
+    slideshow.newPhotoQueue_ = reader->list();
+    slideshow.shownThisRound_ = reader->list();
+    slideshow.backHistory_ = reader->list();
+    // current_ may be one past the end: the newest shown Photo was deleted.
+    if (!reader->readAll() || slideshow.current_ > slideshow.backHistory_.size()) {
         return std::nullopt;
     }
-
-    Reader reader{saved.data(), contentBytes / kWordBytes};
-    if (reader.word() != kSaveVersion) return std::nullopt;
-    Slideshow slideshow(reader.word());
-    slideshow.synced_ = reader.word() != 0;
-    slideshow.current_ = reader.word();
-    slideshow.photos_ = reader.list();
-    slideshow.newPhotoQueue_ = reader.list();
-    slideshow.shownThisRound_ = reader.list();
-    slideshow.backHistory_ = reader.list();
-    // current_ may be one past the end: the newest shown Photo was deleted.
-    if (!reader.ok || slideshow.current_ > slideshow.backHistory_.size()) return std::nullopt;
     return slideshow;
 }

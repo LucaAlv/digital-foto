@@ -56,9 +56,21 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
 ## Software
 
-- **The USB port disappears in deep sleep.** To upload firmware, press the reset button first: the Frame then stays awake for about 35 s while it redraws. To keep it awake for longer, hold B (BOOT) on the XIAO, press and release R, then let go of B; press R afterwards to start the Frame. The serial monitor has to reconnect after each wake-up, and while it is open no upload can use the port.
+- **The USB port disappears in deep sleep**, and the Frame sleeps nearly all the time. A reset doesn't keep it awake for long either: often it only checks in. So before anything that writes to the flash, hold B (BOOT) on the XIAO, press and release R, then let go of B; press R afterwards to start the Frame. The serial monitor has to reconnect after each wake-up, and while it is open no upload can use the port.
 
-- **Uploading the filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). Firmware uploads work normally.
+- **Settings:** the Wi-Fi, the server's address and the Frame's secret key are not in the firmware. Copy `settings.example.ini` to `settings.ini` (git ignores it), fill it in and run `python3 tools/flash_settings.py`, which replaces only the `nvs` partition (namespace `frame`). Needs [uv](https://docs.astral.sh/uv/). For `wrangler dev` the address can be `http://` and the laptop's. Without settings the Frame behaves as if it were offline.
+
+- **Flash layout** (`partitions.csv`): `nvs` holds the settings, `app0` and `app1` one firmware each, `spiffs` a LittleFS with everything the Frame keeps. A blank LittleFS partition is formatted at the first start.
+
+| Path | What |
+|---|---|
+| `/state` | Slideshow, Back history, Orientation, the Photo on the panel, last check and last change, Schedule values and time zone (`frame_state`) |
+| `/photos/<id>/` | a stocked Photo: `landscape.bin`, `portrait.bin` and `info` (version, name, Caption) |
+| `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted; what an interruption leaves is deleted at the next check |
+
+  30 Photos and one download take about 2,980 of the 3,040 blocks, so there is no room for other files.
+
+- **Uploading a filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). **It erases the Local Stock and the Frame's state**, and the Frame doesn't need it: it downloads its Photos. Firmware uploads work normally and keep both.
 
 - **Seeed_GFX** (https://github.com/Seeed-Studio/Seeed_GFX): currently used. It has no JPEG decoding and no built-in dithering. The example `examples/ePaper/reTerminal_SDcard_Bitmap/reTerminal_E1002_SDcard_Color6/dither.{h,cpp}` converts RGB888 to the E6 palette with Floyd-Steinberg, Atkinson, Jarvis or Bayer dithering.
 - **Seeed_GFX2** (https://github.com/Seeed-Studio/Seeed_GFX2): the successor, and where new features go. It lists the 7.3" Spectra 6 panel.
