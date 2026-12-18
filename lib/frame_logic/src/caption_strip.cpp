@@ -24,14 +24,20 @@ std::string text(const std::string& from, const std::string& caption) {
 std::string fit(const bitmap_font::Font& font, const std::string& text, int maxWidth) {
     if (bitmap_font::textWidth(font, text) <= maxWidth) return text;
     int room = maxWidth - bitmap_font::textWidth(font, kEllipsis);
-    // Try ever shorter prefixes, cutting only at the start of a UTF-8 character.
-    for (std::size_t end = text.size(); end > 0; --end) {
-        if ((static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) continue;
-        std::string prefix = text.substr(0, end);
-        prefix.erase(prefix.find_last_not_of(' ') + 1);
-        if (!prefix.empty() && bitmap_font::textWidth(font, prefix) <= room) return prefix + kEllipsis;
+    if (room < 0) return "";
+    // One pass from the left, a whole UTF-8 character at a time: cut after the
+    // last character that still fits, so the cut never ends in a space.
+    std::size_t cut = 0;
+    int width = 0;
+    for (std::size_t start = 0; start < text.size();) {
+        std::size_t end = start + 1;
+        while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) ++end;
+        width += bitmap_font::textWidth(font, text.substr(start, end - start));
+        if (width > room) break;
+        if (text[start] != ' ') cut = end;
+        start = end;
     }
-    return kEllipsis;
+    return text.substr(0, cut) + kEllipsis;
 }
 
 void draw(canvas::Canvas& canvas, const bitmap_font::Font& font, const std::string& text,

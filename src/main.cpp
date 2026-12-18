@@ -10,7 +10,7 @@
 EPaper epaper;
 
 // Draws a ready-to-draw Crop from flash with its Caption Strip, then refreshes
-// the panel (about 15 s). EPaper's sprite buffer has exactly the Crop's layout,
+// the panel (about 35 s). EPaper's sprite buffer has exactly the Crop's layout,
 // so the Crop is read straight into it.
 static bool showPhoto(const char* cropPath, canvas::Orientation orientation,
                       const std::string& text, const std::string& notice) {
@@ -20,8 +20,14 @@ static bool showPhoto(const char* cropPath, canvas::Orientation orientation,
         Serial.printf("No usable Crop at %s\n", cropPath);
         return false;
     }
-    file.read(frame, crop_format::kBytes);
+    std::size_t got = file.read(frame, crop_format::kBytes);
     file.close();
+    if (got != crop_format::kBytes) {
+        // The buffer now holds part of this Crop and part of the last; don't show it.
+        Serial.printf("Read only %u of %u bytes from %s\n", static_cast<unsigned>(got),
+                      static_cast<unsigned>(crop_format::kBytes), cropPath);
+        return false;
+    }
 
     canvas::Canvas canvas(frame, orientation);
     caption_strip::draw(canvas, bitmap_font::kStripFont, text, notice);
@@ -40,7 +46,7 @@ void setup() {
 
     epaper.begin();
     if (!LittleFS.begin()) {
-        Serial.println("LittleFS did not mount; run `pio run -t uploadfs` first");
+        Serial.println("LittleFS did not mount; run `PLATFORMIO_UPLOAD_FLAGS=\"--no-stub\" pio run -t uploadfs` first");
         return;
     }
 

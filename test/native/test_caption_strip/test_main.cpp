@@ -94,6 +94,18 @@ void test_a_cut_never_ends_in_a_space_before_the_ellipsis() {
     TEST_ASSERT_EQUAL_STRING("A\u2026", caption_strip::fit(kBox, "A AAA", 39).c_str());
 }
 
+void test_with_no_room_even_for_the_ellipsis_nothing_is_left() {
+    // The ellipsis is 10 wide, so 9 pixels hold nothing at all.
+    TEST_ASSERT_EQUAL_STRING("", caption_strip::fit(kBox, "AA", 9).c_str());
+    TEST_ASSERT_EQUAL_STRING("", caption_strip::fit(kBox, "AA", -50).c_str());
+}
+
+void test_a_very_long_caption_is_cut_like_a_short_one() {
+    std::string text = "A A" + std::string(20000, 'B');
+    TEST_ASSERT_EQUAL_STRING("A\u2026", caption_strip::fit(kBox, text, 29).c_str());
+    TEST_ASSERT_EQUAL_STRING("A ABB\u2026", caption_strip::fit(kBox, text, 60).c_str());
+}
+
 void test_long_text_stops_at_the_right_margin() {
     auto frame = blackFrame();
     Canvas c(frame.data(), Orientation::Landscape);
@@ -128,6 +140,18 @@ void test_with_a_notice_long_text_is_cut_before_it() {
     for (int x = 758; x < 774; ++x) TEST_ASSERT_EQUAL(Colour::White, c.get(x, middle));
 }
 
+void test_a_notice_too_wide_for_any_text_is_never_drawn_over() {
+    auto frame = blackFrame();
+    Canvas c(frame.data(), Orientation::Portrait);
+
+    // 46 "B"s are 460 wide: the notice starts at 480 - 16 - 460 = 4, left of the text.
+    caption_strip::draw(c, kBox, "A", std::string(46, 'B'));
+
+    for (int y = 800 - caption_strip::kHeight; y < 800; ++y) {
+        for (int x = 0; x < 480; ++x) TEST_ASSERT_NOT_EQUAL(Colour::Black, c.get(x, y));
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_text_names_the_sender_and_the_caption);
@@ -139,8 +163,11 @@ int main() {
     RUN_TEST(test_text_that_fits_is_kept_whole);
     RUN_TEST(test_text_that_is_too_wide_is_cut_with_an_ellipsis);
     RUN_TEST(test_a_cut_never_ends_in_a_space_before_the_ellipsis);
+    RUN_TEST(test_with_no_room_even_for_the_ellipsis_nothing_is_left);
+    RUN_TEST(test_a_very_long_caption_is_cut_like_a_short_one);
     RUN_TEST(test_long_text_stops_at_the_right_margin);
     RUN_TEST(test_a_notice_is_red_at_the_right_margin);
     RUN_TEST(test_with_a_notice_long_text_is_cut_before_it);
+    RUN_TEST(test_a_notice_too_wide_for_any_text_is_never_drawn_over);
     return UNITY_END();
 }
