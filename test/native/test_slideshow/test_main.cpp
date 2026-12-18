@@ -1,20 +1,31 @@
 #include <unity.h>
 #include <algorithm>
 #include <vector>
+#include "local_stock.h"
 #include "slideshow.h"
 
 void setUp() {}
 void tearDown() {}
 
-void test_an_empty_slideshow_has_nothing_to_show() {
-    Slideshow slideshow(/*seed=*/1);
-    TEST_ASSERT_FALSE(slideshow.next().has_value());
+static std::vector<PhotoId> upTo(PhotoId last) {
+    std::vector<PhotoId> photos;
+    for (PhotoId id = 1; id <= last; ++id) photos.push_back(id);
+    return photos;
 }
 
-static std::vector<PhotoId> showNext(Slideshow& slideshow, int count) {
+// A stock that holds whatever there is, for the tests that are not about it.
+static const std::vector<PhotoId> kEveryPhoto = upTo(100);
+
+void test_an_empty_slideshow_has_nothing_to_show() {
+    Slideshow slideshow(/*seed=*/1);
+    TEST_ASSERT_FALSE(slideshow.next(kEveryPhoto).has_value());
+}
+
+static std::vector<PhotoId> showNext(Slideshow& slideshow, int count,
+                                     const std::vector<PhotoId>& stocked = kEveryPhoto) {
     std::vector<PhotoId> shown;
     for (int i = 0; i < count; ++i) {
-        auto photo = slideshow.next();
+        auto photo = slideshow.next(stocked);
         TEST_ASSERT_TRUE(photo.has_value());
         shown.push_back(*photo);
     }
@@ -76,7 +87,7 @@ void test_the_first_sync_brings_no_new_photos() {
     Slideshow slideshow(/*seed=*/1);
     slideshow.sync({10, 20, 30});
 
-    TEST_ASSERT_FALSE(slideshow.hasNewPhoto());
+    TEST_ASSERT_FALSE(slideshow.hasNewPhoto(kEveryPhoto));
 }
 
 void test_a_photo_added_later_is_shown_next_as_a_new_photo() {
@@ -86,9 +97,9 @@ void test_a_photo_added_later_is_shown_next_as_a_new_photo() {
 
     slideshow.sync({10, 20, 30, 40, 50, 60});
 
-    TEST_ASSERT_TRUE(slideshow.hasNewPhoto());
-    TEST_ASSERT_EQUAL_UINT32(60, *slideshow.next());
-    TEST_ASSERT_FALSE(slideshow.hasNewPhoto());
+    TEST_ASSERT_TRUE(slideshow.hasNewPhoto(kEveryPhoto));
+    TEST_ASSERT_EQUAL_UINT32(60, *slideshow.next(kEveryPhoto));
+    TEST_ASSERT_FALSE(slideshow.hasNewPhoto(kEveryPhoto));
 }
 
 void test_several_new_photos_are_shown_oldest_first_before_the_slideshow() {
@@ -97,8 +108,8 @@ void test_several_new_photos_are_shown_oldest_first_before_the_slideshow() {
 
     slideshow.sync({10, 20, 30, 40, 50});
 
-    TEST_ASSERT_EQUAL_UINT32(40, *slideshow.next());
-    TEST_ASSERT_EQUAL_UINT32(50, *slideshow.next());
+    TEST_ASSERT_EQUAL_UINT32(40, *slideshow.next(kEveryPhoto));
+    TEST_ASSERT_EQUAL_UINT32(50, *slideshow.next(kEveryPhoto));
     const std::vector<PhotoId> slideshowRound = showNext(slideshow, 3);
     const std::vector<PhotoId> oldPhotos = {10, 20, 30};
     TEST_ASSERT_TRUE(sorted(slideshowRound) == oldPhotos);
@@ -135,8 +146,8 @@ void test_a_new_photo_deleted_before_it_was_shown_is_dropped_from_the_queue() {
 
     slideshow.sync({10, 20, 30, 50});
 
-    TEST_ASSERT_EQUAL_UINT32(50, *slideshow.next());
-    TEST_ASSERT_FALSE(slideshow.hasNewPhoto());
+    TEST_ASSERT_EQUAL_UINT32(50, *slideshow.next(kEveryPhoto));
+    TEST_ASSERT_FALSE(slideshow.hasNewPhoto(kEveryPhoto));
 }
 
 void test_deleting_every_photo_leaves_nothing_to_show() {
@@ -146,8 +157,8 @@ void test_deleting_every_photo_leaves_nothing_to_show() {
 
     slideshow.sync({});
 
-    TEST_ASSERT_FALSE(slideshow.hasNewPhoto());
-    TEST_ASSERT_FALSE(slideshow.next().has_value());
+    TEST_ASSERT_FALSE(slideshow.hasNewPhoto(kEveryPhoto));
+    TEST_ASSERT_FALSE(slideshow.next(kEveryPhoto).has_value());
 }
 
 void test_back_has_nothing_to_show_before_a_second_photo_was_shown() {
@@ -177,9 +188,9 @@ void test_after_back_next_steps_forward_then_continues_the_slideshow() {
     slideshow.back();
     slideshow.back();
 
-    TEST_ASSERT_EQUAL_UINT32(shown[1], *slideshow.next());
-    TEST_ASSERT_EQUAL_UINT32(shown[2], *slideshow.next());
-    PhotoId fresh = *slideshow.next();
+    TEST_ASSERT_EQUAL_UINT32(shown[1], *slideshow.next(kEveryPhoto));
+    TEST_ASSERT_EQUAL_UINT32(shown[2], *slideshow.next(kEveryPhoto));
+    PhotoId fresh = *slideshow.next(kEveryPhoto);
     TEST_ASSERT_FALSE(std::find(shown.begin(), shown.end(), fresh) != shown.end());
 }
 
@@ -191,15 +202,13 @@ void test_a_new_photo_wins_over_stepping_forward_after_back() {
     slideshow.back();
     slideshow.sync({10, 20, 30, 40, 50, 60});
 
-    TEST_ASSERT_EQUAL_UINT32(60, *slideshow.next());
+    TEST_ASSERT_EQUAL_UINT32(60, *slideshow.next(kEveryPhoto));
     TEST_ASSERT_EQUAL_UINT32(shown[2], *slideshow.back());
 }
 
 void test_back_remembers_the_last_20_photos() {
-    std::vector<PhotoId> photos;
-    for (PhotoId id = 1; id <= 30; ++id) photos.push_back(id);
     Slideshow slideshow(/*seed=*/1);
-    slideshow.sync(photos);
+    slideshow.sync(upTo(30));
     auto shown = showNext(slideshow, 25);
 
     for (int step = 1; step <= 19; ++step) {
@@ -275,7 +284,7 @@ void test_a_restored_slideshow_carries_on_exactly_like_the_saved_one() {
     auto restored = Slideshow::restore(original.save());
 
     TEST_ASSERT_TRUE(restored.has_value());
-    TEST_ASSERT_TRUE(restored->hasNewPhoto());
+    TEST_ASSERT_TRUE(restored->hasNewPhoto(kEveryPhoto));
     TEST_ASSERT_TRUE(restored->current() == original.current());
     Slideshow restoredBack = *restored;
     Slideshow originalBack = original;
@@ -291,13 +300,13 @@ void test_a_photo_added_while_asleep_is_a_new_photo_after_restoring() {
 
     restored->sync({10, 20, 30});
 
-    TEST_ASSERT_EQUAL_UINT32(30, *restored->next());
+    TEST_ASSERT_EQUAL_UINT32(30, *restored->next(kEveryPhoto));
 }
 
 void test_a_slideshow_without_photos_can_be_saved_and_restored() {
     auto restored = Slideshow::restore(Slideshow(/*seed=*/1).save());
     TEST_ASSERT_TRUE(restored.has_value());
-    TEST_ASSERT_FALSE(restored->next().has_value());
+    TEST_ASSERT_FALSE(restored->next(kEveryPhoto).has_value());
 }
 
 void test_a_slideshow_whose_newest_photo_was_deleted_can_be_restored() {
@@ -333,7 +342,7 @@ void test_damaged_bytes_are_not_restored() {
 static Slideshow shown10Then20Then30() {
     Slideshow slideshow(/*seed=*/1);
     slideshow.sync({10});
-    slideshow.next();
+    slideshow.next(kEveryPhoto);
     slideshow.sync({10, 20, 30});
     showNext(slideshow, 2);
     return slideshow;
@@ -343,12 +352,12 @@ void test_next_moves_on_from_a_photo_that_could_not_be_drawn() {
     Slideshow slideshow = shown10Then20Then30();
     slideshow.sync({10, 20, 30, 40, 50});
     const Slideshow before = slideshow;
-    TEST_ASSERT_EQUAL_UINT32(40, *slideshow.next());
+    TEST_ASSERT_EQUAL_UINT32(40, *slideshow.next(kEveryPhoto));
 
     slideshow.couldNotDraw(before);
 
     TEST_ASSERT_EQUAL_UINT32(30, *slideshow.current());
-    TEST_ASSERT_EQUAL_UINT32(50, *slideshow.next());
+    TEST_ASSERT_EQUAL_UINT32(50, *slideshow.next(kEveryPhoto));
     TEST_ASSERT_EQUAL_UINT32(30, *slideshow.back());
 }
 
@@ -361,7 +370,7 @@ void test_back_moves_on_from_a_photo_that_could_not_be_drawn() {
 
     TEST_ASSERT_EQUAL_UINT32(30, *slideshow.current());
     TEST_ASSERT_EQUAL_UINT32(10, *slideshow.back());
-    TEST_ASSERT_EQUAL_UINT32(30, *slideshow.next());
+    TEST_ASSERT_EQUAL_UINT32(30, *slideshow.next(kEveryPhoto));
 }
 
 void test_a_photo_that_could_not_be_turned_stays_the_current_one() {
@@ -378,7 +387,7 @@ void test_nothing_is_current_if_the_very_first_photo_could_not_be_drawn() {
     Slideshow slideshow(/*seed=*/1);
     slideshow.sync({10});
     const Slideshow before = slideshow;
-    slideshow.next();
+    slideshow.next(kEveryPhoto);
 
     slideshow.couldNotDraw(before);
 
@@ -401,7 +410,7 @@ void test_next_never_shows_the_photo_already_on_screen() {
 static Slideshow shown10Then20Then10() {
     Slideshow slideshow(/*seed=*/1);
     slideshow.sync({10});
-    slideshow.next();
+    slideshow.next(kEveryPhoto);
     slideshow.sync({10, 20});
     showNext(slideshow, 2);
     return slideshow;
@@ -433,6 +442,157 @@ void test_back_has_nothing_to_show_after_next_repeats_the_only_photo() {
     showNext(slideshow, 2);
 
     TEST_ASSERT_FALSE(slideshow.back().has_value());
+}
+
+static bool contains(const std::vector<PhotoId>& photos, PhotoId photo) {
+    return std::find(photos.begin(), photos.end(), photo) != photos.end();
+}
+
+void test_only_photos_in_stock_are_shown() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync({10, 20, 30, 40, 50});
+
+    auto shown = showNext(slideshow, 2, {20, 40});
+
+    TEST_ASSERT_TRUE((sorted(shown) == std::vector<PhotoId>{20, 40}));
+}
+
+void test_with_an_empty_stock_there_is_nothing_to_show() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync({10, 20, 30});
+
+    TEST_ASSERT_FALSE(slideshow.next({}).has_value());
+}
+
+void test_a_new_photo_waits_until_it_is_in_stock() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync({10, 20});
+    slideshow.sync({10, 20, 30, 40});
+
+    TEST_ASSERT_FALSE(slideshow.hasNewPhoto({10, 20}));
+    TEST_ASSERT_TRUE(slideshow.hasNewPhoto({10, 20, 40}));
+    TEST_ASSERT_EQUAL_UINT32(40, *slideshow.next({10, 20, 40}));
+    TEST_ASSERT_FALSE(slideshow.hasNewPhoto({10, 20, 40}));
+    TEST_ASSERT_EQUAL_UINT32(30, *slideshow.next({10, 20, 30, 40}));
+}
+
+void test_offline_the_stocked_photos_repeat_in_turn() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync(upTo(50));
+    const std::vector<PhotoId> stocked = {10, 20, 30, 40};
+
+    auto shown = showNext(slideshow, 40, stocked);
+
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        TEST_ASSERT_TRUE(contains(stocked, shown[i]));
+        if (i >= 4) TEST_ASSERT_EQUAL_UINT32(shown[i - 4], shown[i]);
+        if (i >= 1) TEST_ASSERT_TRUE(shown[i] != shown[i - 1]);
+    }
+}
+
+void test_after_repeats_the_next_photo_is_an_unseen_one() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync(upTo(50));
+    const std::vector<PhotoId> stocked = {10, 20, 30, 40};
+    showNext(slideshow, 14, stocked);
+
+    auto rest = showNext(slideshow, 46, upTo(50));
+
+    std::vector<PhotoId> unseen;
+    for (PhotoId photo : upTo(50)) {
+        if (!contains(stocked, photo)) unseen.push_back(photo);
+    }
+    TEST_ASSERT_TRUE(sorted(rest) == unseen);
+}
+
+void test_a_deleted_photo_is_not_among_the_repeats() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync({10, 20, 30, 40, 50});
+    showNext(slideshow, 3, {10, 20, 30});
+
+    slideshow.sync({10, 20, 40, 50});
+
+    TEST_ASSERT_FALSE(contains(showNext(slideshow, 6, {10, 20, 30}), 30));
+}
+
+void test_stepping_forward_skips_a_photo_no_longer_in_stock() {
+    Slideshow slideshow = shown10Then20Then30();
+    slideshow.back();
+    slideshow.back();
+
+    TEST_ASSERT_EQUAL_UINT32(30, *slideshow.next({10, 30}));
+}
+
+void test_needed_starts_with_the_photo_on_screen_the_back_history_and_new_photos() {
+    Slideshow slideshow = shown10Then20Then30();
+    slideshow.back();
+    slideshow.sync({10, 20, 30, 40, 50, 60});
+
+    const auto needed = slideshow.needed();
+
+    TEST_ASSERT_EQUAL_UINT32(6, needed.size());
+    TEST_ASSERT_EQUAL_UINT32(20, needed[0]);
+    const std::vector<PhotoId> history(needed.begin() + 1, needed.begin() + 3);
+    TEST_ASSERT_TRUE((sorted(history) == std::vector<PhotoId>{10, 30}));
+    const std::vector<PhotoId> newPhotos(needed.begin() + 3, needed.end());
+    TEST_ASSERT_TRUE((newPhotos == std::vector<PhotoId>{40, 50, 60}));
+}
+
+// What a check-in does to the Local Stock when every download works.
+static void refill(std::vector<PhotoId>& stocked, const Slideshow& slideshow,
+                   const std::vector<PhotoId>& existing) {
+    const auto photos = [](const std::vector<PhotoId>& ids) {
+        std::vector<local_stock::Photo> photos;
+        for (PhotoId id : ids) photos.push_back({id, ""});
+        return photos;
+    };
+    const auto plan = local_stock::plan(photos(existing), photos(stocked), slideshow.needed());
+    for (PhotoId removed : plan.remove) stocked = without(stocked, removed);
+    stocked.insert(stocked.end(), plan.download.begin(), plan.download.end());
+    TEST_ASSERT_TRUE(stocked.size() <= local_stock::kCapacity);
+}
+
+static void assertFullRoundsWithRefills(PhotoId photoCount) {
+    const auto photos = upTo(photoCount);
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync(photos);
+    std::vector<PhotoId> stocked;
+    for (int round = 1; round <= 3; ++round) {
+        std::vector<PhotoId> shown;
+        for (PhotoId i = 0; i < photoCount; ++i) {
+            refill(stocked, slideshow, photos);
+            shown.push_back(*slideshow.next(stocked));
+        }
+        TEST_ASSERT_TRUE(sorted(shown) == photos);
+    }
+}
+
+void test_one_photo_more_than_the_stock_holds_still_gives_full_rounds() {
+    assertFullRoundsWithRefills(31);
+}
+
+void test_many_more_photos_than_the_stock_holds_still_give_full_rounds() {
+    assertFullRoundsWithRefills(200);
+}
+
+void test_after_a_burst_and_one_refill_the_very_next_photo_is_an_unseen_one() {
+    const auto photos = upTo(200);
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync(photos);
+    std::vector<PhotoId> stocked;
+    std::vector<PhotoId> shown;
+    for (int i = 0; i < 60; ++i) {
+        refill(stocked, slideshow, photos);
+        shown.push_back(*slideshow.next(stocked));
+    }
+    refill(stocked, slideshow, photos);
+    auto burst = showNext(slideshow, 25, stocked);
+    shown.insert(shown.end(), burst.begin(), burst.end());
+    TEST_ASSERT_TRUE(contains(std::vector<PhotoId>(shown.begin(), shown.end() - 1), shown.back()));
+
+    refill(stocked, slideshow, photos);
+
+    TEST_ASSERT_FALSE(contains(shown, *slideshow.next(stocked)));
 }
 
 int main() {
@@ -471,5 +631,16 @@ int main() {
     RUN_TEST(test_back_skips_a_repeat_left_by_a_deleted_photo);
     RUN_TEST(test_back_skips_a_repeat_left_by_a_photo_that_could_not_be_drawn);
     RUN_TEST(test_back_has_nothing_to_show_after_next_repeats_the_only_photo);
+    RUN_TEST(test_only_photos_in_stock_are_shown);
+    RUN_TEST(test_with_an_empty_stock_there_is_nothing_to_show);
+    RUN_TEST(test_a_new_photo_waits_until_it_is_in_stock);
+    RUN_TEST(test_offline_the_stocked_photos_repeat_in_turn);
+    RUN_TEST(test_after_repeats_the_next_photo_is_an_unseen_one);
+    RUN_TEST(test_a_deleted_photo_is_not_among_the_repeats);
+    RUN_TEST(test_stepping_forward_skips_a_photo_no_longer_in_stock);
+    RUN_TEST(test_needed_starts_with_the_photo_on_screen_the_back_history_and_new_photos);
+    RUN_TEST(test_one_photo_more_than_the_stock_holds_still_gives_full_rounds);
+    RUN_TEST(test_many_more_photos_than_the_stock_holds_still_give_full_rounds);
+    RUN_TEST(test_after_a_burst_and_one_refill_the_very_next_photo_is_an_unseen_one);
     return UNITY_END();
 }

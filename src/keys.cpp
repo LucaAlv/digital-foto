@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
+#include <algorithm>
 
 namespace keys {
 
@@ -21,7 +22,7 @@ constexpr Key kKeys[] = {
     {Button::Orientation, GPIO_NUM_5},
 };
 
-constexpr std::uint64_t kJammedRetryUs = 60ULL * 1000 * 1000;
+constexpr std::int64_t kJammedRetrySeconds = 60;
 
 // The keys found jammed before the last deep sleep, as a pin mask.
 RTC_DATA_ATTR std::uint64_t jammedKeys = 0;
@@ -79,7 +80,7 @@ button_press::Press waitForPress(Button button) {
 // The XIAO's LED is on when its pin is low.
 void setLed(bool on) { digitalWrite(LED_BUILTIN, on ? LOW : HIGH); }
 
-void sleepUntilPressed() {
+void sleepUntilPressed(std::int64_t seconds) {
     // A key that is down would wake the Frame again at once. Leave a jammed key
     // out, and wake by the timer to see whether it has come free.
     jammedKeys = waitForRelease();
@@ -93,7 +94,8 @@ void sleepUntilPressed() {
     // The pull-ups work in deep sleep only while this domain has power.
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
     if (wakeKeys != 0) esp_sleep_enable_ext1_wakeup_io(wakeKeys, ESP_EXT1_WAKEUP_ANY_LOW);
-    if (jammedKeys != 0) esp_sleep_enable_timer_wakeup(kJammedRetryUs);
+    if (jammedKeys != 0) seconds = std::min(seconds, kJammedRetrySeconds);
+    esp_sleep_enable_timer_wakeup(static_cast<std::uint64_t>(seconds) * 1000 * 1000);
     setLed(false);
     Serial.flush();
     esp_deep_sleep_start();
