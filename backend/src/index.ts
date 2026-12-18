@@ -2,11 +2,15 @@ import { hasBearer, hasPassword } from "./auth";
 import { loadFrameStatus, readFrameReport, saveFrameStatus } from "./frame-status";
 import {
   addPhoto,
+  cleanUp,
   CROP_BYTES,
+  deletePhoto,
   getCrop,
   listPhotos,
+  loadAlbum,
   type NewPhoto,
   type Orientation,
+  restorePhoto,
 } from "./photos";
 import { SCHEDULE } from "./schedule";
 
@@ -61,6 +65,35 @@ export default {
       return Response.json({ id }, { status: 201 });
     }
 
+    if (req.method === "GET" && url.pathname === "/api/photos") {
+      const refusal = await refuseStranger(req, env);
+      if (refusal) return refusal;
+      const { photos, trash } = await loadAlbum(env.PHOTOS);
+      return Response.json({ photos: photos.reverse(), trash: trash.reverse() });
+    }
+
+    const previewRoute = /^\/api\/photos\/(\d+)\/(landscape|portrait)$/.exec(url.pathname);
+    if (req.method === "GET" && previewRoute) {
+      const refusal = await refuseStranger(req, env);
+      if (refusal) return refusal;
+      const body = await getCrop(env.PHOTOS, Number(previewRoute[1]), previewRoute[2] as Orientation);
+      if (!body) return new Response("Not found", { status: 404 });
+      // Kept by the phone, so looking through All Photos again loads little. The
+      // page adds ?v=<version>, so other Crops are another address.
+      return new Response(body, {
+        headers: { "content-type": "application/octet-stream", "cache-control": "private, max-age=86400" },
+      });
+    }
+
+    const photoRoute = /^\/api\/photos\/(\d+)(\/restore)?$/.exec(url.pathname);
+    if (photoRoute && req.method === (photoRoute[2] ? "POST" : "DELETE")) {
+      const refusal = await refuseStranger(req, env);
+      if (refusal) return refusal;
+      const change = photoRoute[2] ? restorePhoto : deletePhoto;
+      const found = await change(env.PHOTOS, Number(photoRoute[1]));
+      return found ? new Response(null, { status: 204 }) : new Response("Not found", { status: 404 });
+    }
+
     if (req.method === "GET" && url.pathname === "/api/frame-status") {
       const refusal = await refuseStranger(req, env);
       if (refusal) return refusal;
@@ -68,6 +101,11 @@ export default {
     }
 
     return new Response("Not found", { status: 404 });
+  },
+
+  // Once a day (triggers in wrangler.jsonc).
+  async scheduled(controller, env): Promise<void> {
+    await cleanUp(env.PHOTOS, controller.scheduledTime);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -101,7 +139,13 @@ async function readSentPhoto(form: FormData): Promise<NewPhoto | string> {
   if (from.length > MAX_NAME) return `from must be at most ${MAX_NAME} characters`;
   const caption = String(form.get("caption") ?? "").trim();
   if (caption.length > MAX_CAPTION) return `caption must be at most ${MAX_CAPTION} characters`;
+  const key = form.get("key") ?? undefined;
+  // It becomes part of a storage key, so nothing but letters, digits, _ and -.
+  if (key !== undefined && !(typeof key === "string" && /^[\w-]{16,64}$/.test(key))) {
+    return "key must be 16 to 64 letters or digits";
+  }
   return {
+    key,
     from,
     caption,
     landscape: await (landscape as File).arrayBuffer(),

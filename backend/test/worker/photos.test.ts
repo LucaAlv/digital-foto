@@ -1,5 +1,6 @@
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { addPhoto, type NewPhoto } from "../../src/photos";
+import { addPhoto, getCrop, listPhotos, type NewPhoto } from "../../src/photos";
 
 // R2 allows about one write per second to the same key and throws above that
 // (Miniflare doesn't), so a stand-in bucket plays the throttling.
@@ -46,5 +47,40 @@ describe("Taking the next Photo id", () => {
 
     await expect(addPhoto(bucket, photo, { wait: noWait })).rejects.toThrow("rate limiting");
     expect(stored.size).toBe(0);
+  });
+});
+
+describe("Sending a stored Photo again with other Crops", () => {
+  const crop = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+  const first = { ...photo, key: "0123456789abcdef", caption: "first", landscape: crop("L1"), portrait: crop("P1") };
+  const second = { ...first, caption: "second", landscape: crop("L2"), portrait: crop("P2") };
+
+  async function onTheFrame() {
+    const [{ id, caption }] = await listPhotos(env.PHOTOS);
+    const read = async (orientation: "landscape" | "portrait") =>
+      new Response(await getCrop(env.PHOTOS, id, orientation)).text();
+    return [caption, await read("landscape"), await read("portrait")];
+  }
+
+  // The real bucket, except that storing this one thing fails.
+  function failingAt(refused: unknown) {
+    return new Proxy(env.PHOTOS, {
+      get: (bucket, name) => (...args: unknown[]) => {
+        if (name === "put" && args[1] === refused) throw new Error("put: Internal error (10001)");
+        return (bucket as any)[name](...args);
+      },
+    });
+  }
+
+  it("replaces all of it", async () => {
+    await addPhoto(env.PHOTOS, first);
+    await addPhoto(env.PHOTOS, second);
+    expect(await onTheFrame()).toEqual(["second", "L2", "P2"]);
+  });
+
+  it("changes nothing when it fails partway", async () => {
+    await addPhoto(env.PHOTOS, first);
+    await expect(addPhoto(failingAt(second.portrait), second)).rejects.toThrow("Internal error");
+    expect(await onTheFrame()).toEqual(["first", "L1", "P1"]);
   });
 });

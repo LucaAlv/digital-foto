@@ -3,6 +3,7 @@
 
 /**
  * @typedef {object} ReadyPhoto
+ * @property {string} key from newUploadKey, the same one for every try
  * @property {Uint8Array<ArrayBuffer>} landscape ready-to-draw Crop from prepareCrop
  * @property {Uint8Array<ArrayBuffer>} portrait ready-to-draw Crop from prepareCrop
  * @property {File} original the Photo as the phone handed it over
@@ -30,6 +31,16 @@ export function sizeWarning(original) {
   if (original.size <= MAX_ORIGINAL_MB * MB) return null;
   const size = Math.ceil((original.size / MB) * 10) / 10; // up, so never "10 MB"
   return `This Photo is ${size} MB, and the limit is ${MAX_ORIGINAL_MB} MB. Remove it and choose a smaller one.`;
+}
+
+/**
+ * Names a picked Photo for the Worker. When a reply gets lost, nobody here
+ * knows whether the Photo arrived; sent again with the same key, it is stored
+ * once. (Not crypto.randomUUID, which iOS 15.0 doesn't have.)
+ * @returns {string} 32 hex digits
+ */
+export function newUploadKey() {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /**
@@ -64,6 +75,7 @@ export async function sendAll(photos, options) {
  */
 async function sendOne(photo, options, send) {
   const form = new FormData();
+  form.set("key", photo.key);
   form.set("from", options.from);
   form.set("caption", photo.caption ?? options.caption);
   form.set("landscape", new Blob([photo.landscape]));
@@ -88,7 +100,7 @@ async function sendOne(photo, options, send) {
 // Only a 400 carries the Worker's own short reason. Anything else may be one of
 // Cloudflare's HTML error pages, which would fill the Photo's card.
 /** @param {Response} res @returns {Promise<string>} */
-async function reasonFor(res) {
+export async function reasonFor(res) {
   if (res.status === 413) return "The Photo is too large";
   if (res.status === 429) return "Too many tries. Wait a minute";
   return (res.status === 400 && (await res.text())) || "Something went wrong";
@@ -97,7 +109,7 @@ async function reasonFor(res) {
 // Percent-encoded (docs/api.md): a header can't carry "€" or an emoji, and
 // drops spaces at its ends.
 /** @param {string} password */
-const bearer = (password) => `Bearer ${encodeURIComponent(password)}`;
+export const bearer = (password) => `Bearer ${encodeURIComponent(password)}`;
 
 /**
  * Whether the Worker takes this family password, asked when it is typed in so
