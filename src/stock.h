@@ -24,7 +24,7 @@ std::vector<local_stock::Photo> list();
 std::optional<frame_state::PhotoInfo> info(PhotoId photo);
 std::string cropPath(PhotoId photo, canvas::Orientation orientation);
 
-// Deletes everything in /photos that is not a complete Photo.
+// Deletes everything in flash that is neither the state nor a complete Photo.
 void tidy();
 void remove(PhotoId photo);
 
