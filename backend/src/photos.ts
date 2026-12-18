@@ -164,9 +164,9 @@ export async function loadAlbum(bucket: R2Bucket): Promise<{ photos: AlbumPhoto[
 }
 
 // Every Photo the Frame may show, oldest first.
-export async function listPhotos(bucket: R2Bucket): Promise<PhotoInfo[]> {
+export async function listPhotos(bucket: R2Bucket): Promise<Omit<AlbumPhoto, "sent">[]> {
   const { photos } = await loadAlbum(bucket);
-  return photos.map(({ id, from, caption }) => ({ id, from, caption }));
+  return photos.map(({ id, from, caption, version }) => ({ id, from, caption, version }));
 }
 
 const exists = async (bucket: R2Bucket, id: number) => (await bucket.head(originalKey(id))) !== null;

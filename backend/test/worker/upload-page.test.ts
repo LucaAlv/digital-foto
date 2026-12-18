@@ -60,8 +60,8 @@ describe("Sending from the Upload Page", () => {
       wrongPassword: false,
     });
     expect(await photosOnTheFrame()).toEqual([
-      { id: 1, from: "Oma Liesel", caption: "Christmas at home" },
-      { id: 2, from: "Oma Liesel", caption: "Tim's first snow" },
+      { id: 1, from: "Oma Liesel", caption: "Christmas at home", version: expect.any(String) },
+      { id: 2, from: "Oma Liesel", caption: "Tim's first snow", version: expect.any(String) },
     ]);
     const portrait = await SELF.fetch(`${BASE}/api/frame/photos/2/portrait`, {
       headers: { authorization: "Bearer test-frame-key" },

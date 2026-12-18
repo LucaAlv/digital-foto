@@ -13,7 +13,7 @@ enum class Power { Mains, Battery };
 struct Values {
     Seconds checkEveryOnMains = 15 * 60;
     Seconds checkEveryOnBattery = 2 * 3600;
-    Seconds changeEvery = 3 * 3600;  // on mains; paused on battery
+    Seconds changeEvery = 3 * 3600;  // on mains; 0 pauses it. Always paused on battery
     Seconds dayStart = 7 * 3600;     // seconds after local midnight
     Seconds dayEnd = 22 * 3600;      // night from here until dayStart
 };
