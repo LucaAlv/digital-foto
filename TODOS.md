@@ -18,7 +18,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ## Phase 3: Backend and Upload Page
 
-6. **Cloudflare setup.** Worker, R2 bucket and Pages project. The family password for the Upload Page, and a per-Frame secret key. *The API that todos 7–10 and Phase 4 talk to.*
+6. **Cloudflare setup.** Worker (also serving the Upload Page) and R2 bucket. The family password for the Upload Page, and a per-Frame secret key. *The API that todos 7–10 and Phase 4 talk to.*
 
 7. **API for the Frame.** The Frame checks in (sending Frame Status), gets the list of Photos and the schedule values, and downloads a Crop for its Orientation. *Contract between the backend and the firmware.*
 
@@ -26,7 +26,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 9. **Upload Page: sending.** Ask the name once, pick several Photos, two crop boxes each with one-tap default, Caption, "Send all". Works when saved to the home screen. *What the family uses.*
 
-10. **Upload Page: managing.** All Photos, delete with a 30-day trash, Frame Status line. *Completes the family side.*
+10. **Upload Page: managing.** All Photos, delete with a 30-day trash, Frame Status line. Also two loose ends from sending: a retry after a lost reply stores the Photo twice (send an upload key so the Worker recognises the retry), and an upload that fails partway leaves its Crops in R2, invisible to the Frame (clean them up). *Completes the family side.*
 
 ## Phase 4: Frame on real hardware
 

@@ -1,0 +1,389 @@
+/* The Upload Page. One column, sized for a phone held in one hand. */
+
+:root {
+  /* Neutral, so the dithered previews are judged against no colour cast; the
+     accent is the panel's own red, darkened for white text. */
+  --paper: #eef0f2;
+  --card: #ffffff;
+  --ink: #1d2125;
+  --muted: #5b636b;
+  --line: #d9dde2;
+  --accent: #c62828;
+  --accent-ink: #ffffff;
+  --problem: #b3261e;
+  --radius: 14px;
+  --gap: 16px;
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 24px) calc(env(safe-area-inset-right) + 20px)
+    calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 20px);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 0 0 12px;
+}
+
+.lead,
+.hint {
+  color: var(--muted);
+  margin: 0 0 24px;
+}
+
+form {
+  display: grid;
+  gap: 10px;
+}
+
+label {
+  font-weight: 600;
+}
+
+.optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* 16px or more keeps iOS from zooming into the field. */
+input {
+  font: inherit;
+  font-size: max(16px, 1rem);
+  width: 100%;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+input::placeholder {
+  color: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+
+input:focus-visible,
+button:focus-visible,
+.pick:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.for-password-manager {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+button,
+.pick {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 0 22px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.quiet {
+  background: transparent;
+  color: var(--accent);
+  padding: 0 12px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.primary:not(:disabled):active,
+.pick:active {
+  transform: scale(0.98);
+}
+
+.problem {
+  color: var(--problem);
+  margin: 0;
+}
+
+form .primary {
+  margin-top: 8px;
+}
+
+/* ---- batch ---- */
+
+.greeting {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.greeting h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.shared-caption {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 20px;
+}
+
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+/* Landscape 5:3 next to portrait 3:5 at the same height: widths 25 : 9. */
+.previews {
+  display: grid;
+  grid-template-columns: 25fr 9fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.preview {
+  padding: 0;
+  border: 1px solid var(--line); /* the Caption Strip is as white as the card */
+  min-height: 0;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+  line-height: 0;
+}
+
+.preview canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.card[data-state="preparing"] .preview canvas,
+.card[data-state="too-large"] .preview canvas,
+.card[data-state="unreadable"] .preview canvas,
+.card[data-state="offline"] .preview canvas {
+  visibility: hidden;
+}
+
+.card[data-state="preparing"] .preview {
+  animation: waiting 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes waiting {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.status:empty {
+  display: none;
+}
+
+.card[data-state="failed"] .status,
+.card[data-state="too-large"] .status,
+.card[data-state="unreadable"] .status,
+.card[data-state="offline"] .status {
+  color: var(--problem);
+}
+
+.retry {
+  justify-self: start;
+}
+
+.card-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.card-row .caption {
+  flex: 1;
+  min-width: 0;
+}
+
+.remove {
+  flex: none;
+}
+
+.send {
+  position: sticky;
+  bottom: 0;
+  margin: 20px calc(-1 * (env(safe-area-inset-right) + 20px)) 0 calc(-1 * (env(safe-area-inset-left) + 20px));
+  padding: 12px calc(env(safe-area-inset-right) + 20px) calc(env(safe-area-inset-bottom) + 12px)
+    calc(env(safe-area-inset-left) + 20px);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+}
+
+.send .primary {
+  width: 100%;
+}
+
+.summary {
+  margin: 0;
+}
+
+.summary:empty {
+  display: none;
+}
+
+/* ---- editor ---- */
+
+#editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+.editor-title {
+  align-self: flex-start;
+}
+
+.stage {
+  position: relative;
+  line-height: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  margin-bottom: 16px;
+}
+
+.stage canvas {
+  max-width: 100%;
+  max-height: calc(100dvh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border-radius: 4px;
+}
+
+#editor[data-loading] .stage {
+  min-height: 200px;
+  min-width: 100%;
+  background: var(--line);
+  border-radius: 4px;
+  animation: waiting 1.2s ease-in-out infinite alternate;
+}
+
+#editor[data-loading] .stage canvas,
+#editor[data-loading] .box {
+  display: none;
+}
+
+/* The Crop: everything outside it is dimmed. */
+.box {
+  position: absolute;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
+  cursor: grab;
+  pointer-events: none;
+}
+
+/* Where the Caption Strip will cover the Crop; see-through, so it shows what. */
+.strip {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgb(255 255 255 / 0.8);
+}
+
+.stage {
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: auto;
+}
+
+.editor-actions .primary {
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-state="preparing"] .preview,
+  #editor[data-loading] .stage {
+    animation: none;
+  }
+}
