@@ -1,0 +1,72 @@
+# Digital Foto: Product Design
+
+A colour e-ink picture frame for the Grandparents. A few Family Members send Photos from their phones; the Frame shows them automatically. The Grandparents only look and, if they want, press a button. Terms are defined in [GLOSSARY.md](GLOSSARY.md); key decisions are recorded in [docs/adr/](docs/adr/).
+
+## Goals
+
+- **Zero effort for the Grandparents.** No setup, no charging, no app. If something breaks, the family notices first.
+- **Personal.** Every Photo says who sent it. New Photos appear by themselves.
+- **Fixable from afar.** Firmware updates, settings and Wi-Fi recovery work without a visit.
+
+## The Frame
+
+- Plugged into USB; a small LiPo bridges power cuts. E-ink keeps its picture without power.
+- Stands in landscape or portrait (3D-printed case with feet on two sides, buttons on one edge, labelled ◀ ▶ ⟳).
+- Each Photo fills the screen with a **Caption Strip** along the bottom: "From Luca · Christmas at home". No clock or date.
+
+### Buttons
+
+| Button | Short press | Hold 5 s |
+|---|---|---|
+| ◀ Back | Step back through the Photos actually shown, like a browser's back button | — |
+| ▶ Next | Show the oldest waiting New Photo; if none, the next Slideshow Photo | — |
+| ⟳ Orientation | Toggle landscape / portrait (remembered, also across power loss) | Enter Setup Mode |
+
+Every press shows a small icon in a corner within about a second, because a full redraw takes about 15 s.
+
+### Schedule
+
+| | On mains | On battery |
+|---|---|---|
+| Check for New Photos | every 15 min, 07:00–22:00 | every 2 h |
+| Slideshow change | every 3 h, 07:00–22:00 | paused |
+| Night (22:00–07:00) | no redraws | no redraws |
+| New Photo arrives | shown automatically at the next check | shown at the next check |
+
+- The Slideshow shuffles: every Photo once, in random order, before any repeats.
+- The schedule values live on the server; the Frame fetches them with each check.
+- A battery icon appears in the Caption Strip only when the battery is low.
+
+### Resilience
+
+- **Local Stock:** about 50 ready-to-show Photos in both Orientations in flash. Slideshow, Next and Back work offline.
+- **Wi-Fi lost for about 1 h:** the Slideshow continues from the Local Stock. The Caption Strip says "Wi-Fi lost – please call Luca" and shows a QR code. The Frame opens a hotspot (Setup Mode) where a visitor enters the new Wi-Fi details.
+- **Firmware updates:** at night, over Wi-Fi. A new version must boot and reach the server, or the Frame rolls back.
+- **Frame Status:** the Frame reports with every check when it last checked in, mains or battery, and the current Photo.
+
+## The Upload Page
+
+A web page that can be saved to the phone's home screen, protected by one shared family password (changeable by Luca).
+
+1. On first open, it asks "Who are you?" and remembers the name on that phone.
+2. The Family Member picks one or several Photos.
+3. For each Photo, it shows two **Crops** side by side, landscape 800×480 and portrait 480×800, both centred automatically and both already dithered to the panel's 6 colours. This preview is exactly what the Frame will show. If both look fine, one tap is enough; otherwise the Family Member drags or zooms a crop box.
+4. An optional Caption, shared across the batch and editable per Photo.
+5. "Send all" uploads both ready-to-draw Crops plus the original.
+
+It also shows:
+
+- **All Photos**, where any Family Member can delete any Photo. Deleted Photos go to a trash that keeps them for 30 days.
+- **Frame Status**: "Frame last checked in 12 min ago · on mains power · showing: Christmas at home".
+
+## Backend
+
+Cloudflare: Pages hosts the Upload Page, R2 stores the Photos privately, and a Worker provides the API between them.
+
+- **Family Member access:** the family password.
+- **Frame access:** each Frame has its own secret key, set when it is flashed.
+- **Schedule values and the firmware for updates:** both are served from here.
+
+## Out of scope for now
+
+See the "Later" section in [TODOS.md](TODOS.md).
