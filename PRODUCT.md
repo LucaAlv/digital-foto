@@ -30,7 +30,7 @@ Every press shows a small icon in a corner within about a second, because a full
 |---|---|---|
 | Check for New Photos | every 15 min, 07:00–22:00 | every 2 h |
 | Slideshow change | every 3 h, 07:00–22:00 | paused |
-| Night (22:00–07:00) | no redraws | no redraws |
+| Night (22:00–07:00) | no automatic redraws or checks; buttons still redraw | no automatic redraws or checks; buttons still redraw |
 | New Photo arrives | shown automatically at the next check | shown at the next check |
 
 - The Slideshow shuffles: every Photo once, in random order, before any repeats.
