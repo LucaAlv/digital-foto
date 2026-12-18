@@ -99,6 +99,33 @@ void test_a_jammed_key_that_came_free_is_no_longer_jammed() {
     assertJammed(0, wait.update(1030, 0));
 }
 
+void test_a_key_pressed_late_in_the_wait_is_not_jammed() {
+    ReleaseWait wait(1000, /*knownJammed=*/0);
+    for (std::uint32_t now = 1000; now < 30900; now += 5) wait.update(now, 0b01);
+    for (std::uint32_t now = 30900; now < 30925; now += 5) wait.update(now, 0);
+
+    TEST_ASSERT_FALSE(wait.update(31000, 0b10).has_value());
+    TEST_ASSERT_FALSE(wait.update(31500, 0).has_value());
+    assertJammed(0, wait.update(31530, 0));
+}
+
+void test_a_jammed_key_counts_as_free_only_once_it_stays_released() {
+    ReleaseWait wait(1000, /*knownJammed=*/0b01);
+    wait.update(1000, 0b01);
+    wait.update(1025, 0b01);
+    assertJammed(0b01, wait.update(1030, 0));
+}
+
+// A loose contact must not keep the Frame awake and empty the battery.
+void test_a_key_that_never_stays_released_is_jammed_after_30_seconds() {
+    ReleaseWait wait(1000, /*knownJammed=*/0);
+    for (std::uint32_t now = 1000; now < 31000; now += 20) {
+        TEST_ASSERT_FALSE(wait.update(now, 0b01).has_value());
+        TEST_ASSERT_FALSE(wait.update(now + 10, 0).has_value());
+    }
+    assertJammed(0b01, wait.update(31000, 0b01));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_next_and_back_act_at_once_without_waiting_for_the_release);
@@ -112,5 +139,8 @@ int main() {
     RUN_TEST(test_a_known_jammed_key_does_not_keep_the_frame_awake);
     RUN_TEST(test_another_key_is_still_waited_for_while_one_is_jammed);
     RUN_TEST(test_a_jammed_key_that_came_free_is_no_longer_jammed);
+    RUN_TEST(test_a_key_pressed_late_in_the_wait_is_not_jammed);
+    RUN_TEST(test_a_jammed_key_counts_as_free_only_once_it_stays_released);
+    RUN_TEST(test_a_key_that_never_stays_released_is_jammed_after_30_seconds);
     return UNITY_END();
 }

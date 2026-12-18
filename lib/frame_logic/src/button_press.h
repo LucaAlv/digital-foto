@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -31,7 +33,7 @@ private:
     std::optional<std::uint32_t> releasedAt_;  // while the key reads released
 };
 
-// Longer than anyone holds a key: one still down after this is jammed.
+// Longer than anyone holds a key: one not released for this long is jammed.
 constexpr std::uint32_t kJammedMs = 30000;
 
 // Waits before deep sleep until the keys are released, as a key that is down
@@ -47,9 +49,13 @@ public:
     std::optional<std::uint64_t> update(std::uint32_t nowMs, std::uint64_t keysDown);
 
 private:
-    std::uint32_t startedAt_;
+    static constexpr std::size_t kKeyCount = 64;  // the bits of the mask
+
     std::uint64_t knownJammed_;
-    std::optional<std::uint32_t> releasedAt_;  // while all other keys read released
+    std::uint64_t keysDownBefore_ = 0;
+    // Per key. Before the wait starts, every key counts as just released.
+    std::array<std::uint32_t, kKeyCount> upSince_;  // while the key reads up
+    std::array<std::uint32_t, kKeyCount> lastReleasedAt_;
 };
 
 }  // namespace button_press

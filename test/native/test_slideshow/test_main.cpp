@@ -386,6 +386,55 @@ void test_nothing_is_current_if_the_very_first_photo_could_not_be_drawn() {
     TEST_ASSERT_FALSE(slideshow.back().has_value());
 }
 
+void test_next_never_shows_the_photo_already_on_screen() {
+    for (std::uint32_t seed = 1; seed <= 50; ++seed) {
+        Slideshow slideshow(seed);
+        slideshow.sync({10, 20, 30});
+        auto shown = showNext(slideshow, 30);
+        for (std::size_t i = 1; i < shown.size(); ++i) {
+            TEST_ASSERT_TRUE(shown[i] != shown[i - 1]);
+        }
+    }
+}
+
+// Has shown 10, 20 and 10 again, in this order.
+static Slideshow shown10Then20Then10() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync({10});
+    slideshow.next();
+    slideshow.sync({10, 20});
+    showNext(slideshow, 2);
+    return slideshow;
+}
+
+void test_back_skips_a_repeat_left_by_a_deleted_photo() {
+    Slideshow slideshow = shown10Then20Then10();
+
+    slideshow.sync({10});
+
+    TEST_ASSERT_EQUAL_UINT32(10, *slideshow.current());
+    TEST_ASSERT_FALSE(slideshow.back().has_value());
+}
+
+void test_back_skips_a_repeat_left_by_a_photo_that_could_not_be_drawn() {
+    Slideshow slideshow = shown10Then20Then10();
+    const Slideshow before = slideshow;
+    TEST_ASSERT_EQUAL_UINT32(20, *slideshow.back());
+
+    slideshow.couldNotDraw(before);
+
+    TEST_ASSERT_EQUAL_UINT32(10, *slideshow.current());
+    TEST_ASSERT_FALSE(slideshow.back().has_value());
+}
+
+void test_back_has_nothing_to_show_after_next_repeats_the_only_photo() {
+    Slideshow slideshow(/*seed=*/1);
+    slideshow.sync({10});
+    showNext(slideshow, 2);
+
+    TEST_ASSERT_FALSE(slideshow.back().has_value());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_an_empty_slideshow_has_nothing_to_show);
@@ -418,5 +467,9 @@ int main() {
     RUN_TEST(test_back_moves_on_from_a_photo_that_could_not_be_drawn);
     RUN_TEST(test_a_photo_that_could_not_be_turned_stays_the_current_one);
     RUN_TEST(test_nothing_is_current_if_the_very_first_photo_could_not_be_drawn);
+    RUN_TEST(test_next_never_shows_the_photo_already_on_screen);
+    RUN_TEST(test_back_skips_a_repeat_left_by_a_deleted_photo);
+    RUN_TEST(test_back_skips_a_repeat_left_by_a_photo_that_could_not_be_drawn);
+    RUN_TEST(test_back_has_nothing_to_show_after_next_repeats_the_only_photo);
     return UNITY_END();
 }

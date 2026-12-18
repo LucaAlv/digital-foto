@@ -73,20 +73,22 @@ struct Reader {
 // xorshift32 must never hold 0, or it would return 0 forever.
 Slideshow::Slideshow(std::uint32_t seed) : randomState_(seed != 0 ? seed : 1) {}
 
-// Drops Photos from the Back history. current_ becomes the number of kept
-// entries before it: the current Photo's new index if it was kept, or one past
-// the Photo before it if it was dropped, so Back lands there.
+// Drops Photos from the Back history, and repeats that then follow each other,
+// or Back would redraw the Photo on screen. current_ stays at the current Photo
+// if it was kept. If it was dropped, current_ becomes one past the kept Photo
+// before it, so Back lands there.
 template <typename Keep>
 void Slideshow::filterBackHistory(Keep keep) {
-    std::vector<PhotoId> keptHistory;
-    std::size_t keptBeforeCurrent = 0;
+    std::vector<PhotoId> kept;
+    std::optional<std::size_t> newCurrent;
     for (std::size_t i = 0; i < backHistory_.size(); ++i) {
-        if (!keep(backHistory_[i])) continue;
-        if (i < current_) ++keptBeforeCurrent;
-        keptHistory.push_back(backHistory_[i]);
+        const bool keepThis = keep(backHistory_[i]);
+        const bool repeat = keepThis && !kept.empty() && kept.back() == backHistory_[i];
+        if (i == current_) newCurrent = repeat ? kept.size() - 1 : kept.size();
+        if (keepThis && !repeat) kept.push_back(backHistory_[i]);
     }
-    backHistory_ = keptHistory;
-    current_ = keptBeforeCurrent;
+    current_ = newCurrent.value_or(kept.size());
+    backHistory_ = kept;
 }
 
 void Slideshow::sync(const std::vector<PhotoId>& photos) {
@@ -116,15 +118,20 @@ std::optional<PhotoId> Slideshow::next() {
     if (current_ + 1 < backHistory_.size()) return backHistory_[++current_];
     if (photos_.empty()) return std::nullopt;
 
-    std::vector<PhotoId> notYetShown;
+    // Not the Photo on screen: redrawing it would look like nothing happened.
+    const std::optional<PhotoId> onScreen = current();
+    std::vector<PhotoId> candidates;
     for (PhotoId photo : photos_) {
-        if (!contains(shownThisRound_, photo)) notYetShown.push_back(photo);
+        if (photo != onScreen && !contains(shownThisRound_, photo)) candidates.push_back(photo);
     }
-    if (notYetShown.empty()) {
+    if (candidates.empty()) {
         shownThisRound_.clear();
-        notYetShown = photos_;
+        for (PhotoId photo : photos_) {
+            if (photo != onScreen) candidates.push_back(photo);
+        }
     }
-    return show(notYetShown[random(static_cast<std::uint32_t>(notYetShown.size()))]);
+    if (candidates.empty()) candidates = photos_;  // it is the only Photo
+    return show(candidates[random(static_cast<std::uint32_t>(candidates.size()))]);
 }
 
 std::optional<PhotoId> Slideshow::back() {
@@ -134,7 +141,7 @@ std::optional<PhotoId> Slideshow::back() {
 
 PhotoId Slideshow::show(PhotoId photo) {
     shownThisRound_.push_back(photo);
-    backHistory_.push_back(photo);
+    if (backHistory_.empty() || backHistory_.back() != photo) backHistory_.push_back(photo);
     if (backHistory_.size() > kBackHistoryLength) backHistory_.erase(backHistory_.begin());
     current_ = backHistory_.size() - 1;
     return photo;
