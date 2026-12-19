@@ -71,16 +71,16 @@ export async function sendAll(photos, options) {
  * What a Family Member can expect once their Photos are sent: they are stored,
  * but the Frame has yet to fetch them. It draws one New Photo per check, and one
  * at each Slideshow change in between (wake_up.cpp), in the order they reached
- * the Worker, whoever sent them.
+ * the Worker, whoever sent them. During quiet hours it does neither (schedule.cpp).
  * @param {number} sent
  */
 export function whatHappensNext(sent) {
   if (sent === 0) return "";
   if (sent === 1) {
-    return "At its next check, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.";
+    return "At its next check, or once quiet hours end, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.";
   }
   return (
-    "At its next check, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
+    "At its next check, or once quiet hours end, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
     "If someone else is sending too, their Photos may appear in between."
   );
 }

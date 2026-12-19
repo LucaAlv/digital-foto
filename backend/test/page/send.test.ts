@@ -267,14 +267,14 @@ describe("Checking the family password when it is typed in", () => {
 describe("What happens after sending", () => {
   it("says that several Photos appear one at a time, with others' in between", () => {
     expect(whatHappensNext(8)).toBe(
-      "At its next check, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
+      "At its next check, or once quiet hours end, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
         "If someone else is sending too, their Photos may appear in between.",
     );
   });
 
   it("says that a single Photo may have to wait its turn", () => {
     expect(whatHappensNext(1)).toBe(
-      "At its next check, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.",
+      "At its next check, or once quiet hours end, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.",
     );
   });
 
