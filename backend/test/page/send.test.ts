@@ -260,17 +260,21 @@ describe("Checking the family password when it is typed in", () => {
   });
 });
 
+// "Usually": a Slideshow change shows a waiting New Photo too, so with a short
+// Slideshow interval and rare checks they appear faster than one per check.
+// "The Photo you sent", not "it": after a partial failure, this follows
+// "1 not sent; tap Send all to try it again."
 describe("What happens after sending", () => {
-  it("says that several Photos appear one per check, with others' in between", () => {
+  it("says that several Photos appear one at a time, with others' in between", () => {
     expect(whatHappensNext(8)).toBe(
-      "The Frame fetches them at its next check, then shows one New Photo per check, oldest first. " +
+      "At its next check, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
         "If someone else is sending too, their Photos may appear in between.",
     );
   });
 
   it("says that a single Photo may have to wait its turn", () => {
     expect(whatHappensNext(1)).toBe(
-      "The Frame fetches it at its next check. If other New Photos are already waiting, they are shown first, one per check.",
+      "At its next check, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.",
     );
   });
 
