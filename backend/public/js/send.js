@@ -68,6 +68,23 @@ export async function sendAll(photos, options) {
 }
 
 /**
+ * What a Family Member can expect once their Photos are sent: they are stored,
+ * but the Frame has yet to fetch them. It draws at most one New Photo per check
+ * (wake_up.cpp), in the order they reached the Worker, whoever sent them.
+ * @param {number} sent
+ */
+export function whatHappensNext(sent) {
+  if (sent === 0) return "";
+  if (sent === 1) {
+    return "The Frame fetches it at its next check. If other New Photos are already waiting, they are shown first, one per check.";
+  }
+  return (
+    "The Frame fetches them at its next check, then shows one New Photo per check, oldest first. " +
+    "If someone else is sending too, their Photos may appear in between."
+  );
+}
+
+/**
  * @param {ReadyPhoto} photo
  * @param {{ from: string, password: string, caption: string }} options
  * @param {Fetch} send

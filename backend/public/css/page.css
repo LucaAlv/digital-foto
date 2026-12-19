@@ -308,20 +308,28 @@ form .primary {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border-top: 1px solid var(--line);
-  display: grid;
-  gap: 8px;
 }
 
 .send .primary {
   width: 100%;
 }
 
-.summary {
+.summary,
+.what-next {
   margin: 0;
 }
 
-.summary:empty {
-  display: none;
+.summary {
+  font-weight: 600;
+}
+
+.what-next {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.send p:not(:empty) {
+  margin-bottom: 8px;
 }
 
 /* ---- All Photos ---- */

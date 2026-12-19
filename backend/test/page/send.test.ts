@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPassword, newUploadKey, sendAll, sizeWarning } from "../../public/js/send.js";
+import { checkPassword, newUploadKey, sendAll, sizeWarning, whatHappensNext } from "../../public/js/send.js";
 
 const CROP_BYTES = 192_000;
 
@@ -257,5 +257,24 @@ describe("Checking the family password when it is typed in", () => {
       new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
 
     expect(await checkPassword("apfelbaum", silent, { timeoutMs: 20 })).toBe("no connection");
+  });
+});
+
+describe("What happens after sending", () => {
+  it("says that several Photos appear one per check, with others' in between", () => {
+    expect(whatHappensNext(8)).toBe(
+      "The Frame fetches them at its next check, then shows one New Photo per check, oldest first. " +
+        "If someone else is sending too, their Photos may appear in between.",
+    );
+  });
+
+  it("says that a single Photo may have to wait its turn", () => {
+    expect(whatHappensNext(1)).toBe(
+      "The Frame fetches it at its next check. If other New Photos are already waiting, they are shown first, one per check.",
+    );
+  });
+
+  it("says nothing when nothing was sent", () => {
+    expect(whatHappensNext(0)).toBe("");
   });
 });
