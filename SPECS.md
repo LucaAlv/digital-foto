@@ -65,10 +65,21 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 | Path | What |
 |---|---|
 | `/state` | Slideshow, Back history, Orientation, the Photo on the panel, last check and last change, Schedule values and time zone (`frame_state`) |
+| `/update` | when the Frame last looked for new firmware, and which version it tried how often (`firmware_update`) |
 | `/photos/<id>/` | a stocked Photo: `landscape.bin`, `portrait.bin` and `info` (version, name, Caption) |
 | `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted or replaced; after a power cut a replacement is finished at the next start, and anything else left over is deleted at the next check |
 
   30 Photos and one download take about 2,980 of the 3,040 blocks, so there is no room for other files. Before each check-in the Frame deletes anything else it finds in its flash, such as the sample Photos that earlier firmware needed.
+
+- **Firmware updates:** `python3 tools/publish_firmware.py` builds the firmware and publishes it. After 3:00 at night the Frame installs it into the other slot, if it runs anything else, and restarts. So a build flashed over USB is replaced that night if another one is published.
+
+  The new version is then on trial. It must read the flash, check in and ask for the next update. If it can't after three attempts, or if it crashes, hangs for 10 minutes or loses power before that, the old version starts again. The Frame tries a version on three nights at most; to try once more, publish another build. After the trial there is no way back except publishing another version, and the trial doesn't cover drawing or the keys, so try a build on a Frame at hand first.
+
+  - New firmware must be able to read the `/state` of the old one, or it fails its trial.
+  - The Arduino core approves a new version by itself before `setup()`, unless `verifyRollbackLater()` in `src/update.cpp` says no.
+  - Waking from deep sleep doesn't go through the bootloader's choice of version. So the Frame restarts after installing, and ends the trial before it sleeps.
+
+  To test by hand, set `PLATFORMIO_BUILD_FLAGS` for `pio run` or the publish script. `-D TEST_LOOK_ON_RESET` looks for an update after every press of R. `-D TEST_TRIAL_CRASH` and `-D TEST_TRIAL_HANG` make a version that fails its trial. Never leave such a version published.
 
 - **Uploading a filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). **It erases the Local Stock and the Frame's state**, and the Frame doesn't need it: it downloads its Photos. Firmware uploads work normally and keep both.
 

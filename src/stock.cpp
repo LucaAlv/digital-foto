@@ -12,7 +12,7 @@ using canvas::Orientation;
 namespace {
 const std::string kPhotos = "/photos";
 constexpr const char* kState = "/state";
-constexpr const char* kNewState = "/state.new";
+constexpr const char* kUpdate = "/update";
 
 std::string folder(PhotoId photo) { return kPhotos + "/" + std::to_string(photo); }
 std::string partFolder(PhotoId photo) { return folder(photo) + ".part"; }
@@ -39,6 +39,15 @@ bool writeFile(const std::string& path, const std::vector<std::uint8_t>& bytes) 
     file.close();
     // What was still buffered is written on closing, so look at the file.
     return written == bytes.size() && readFile(path) == bytes;
+}
+
+// Renaming replaces the old file in one step, so a power cut leaves either the
+// old one or the new one.
+bool replaceFile(const std::string& path, const std::vector<std::uint8_t>& bytes) {
+    const std::string newPath = path + ".new";
+    if (writeFile(newPath, bytes) && LittleFS.rename(newPath.c_str(), path.c_str())) return true;
+    Serial.printf("Could not save %s\n", path.c_str());
+    return false;
 }
 
 bool isWholeCrop(const std::string& path) {
@@ -95,21 +104,19 @@ void finishAdding() {
 }
 }  // namespace
 
-bool mount() {
-    if (!LittleFS.begin(/*formatOnFail=*/true)) return false;
+bool mount(bool mayFormat) {
+    if (!LittleFS.begin(/*formatOnFail=*/mayFormat)) return false;
     finishAdding();
     return true;
 }
 
 std::optional<frame_state::State> loadState() { return frame_state::restore(readFile(kState)); }
 
-// Renaming replaces the old state in one step, so a power cut leaves either the
-// old one or the new one.
-bool saveState(const std::vector<std::uint8_t>& bytes) {
-    if (writeFile(kNewState, bytes) && LittleFS.rename(kNewState, kState)) return true;
-    Serial.println("Could not save the state");
-    return false;
-}
+bool saveState(const std::vector<std::uint8_t>& bytes) { return replaceFile(kState, bytes); }
+bool hasState() { return LittleFS.exists(kState); }
+
+firmware_update::Record loadUpdateRecord() { return firmware_update::restore(readFile(kUpdate)); }
+bool saveUpdateRecord(const std::vector<std::uint8_t>& bytes) { return replaceFile(kUpdate, bytes); }
 
 std::vector<local_stock::Photo> list() {
     std::vector<local_stock::Photo> photos;
@@ -132,7 +139,7 @@ void tidy() {
     // earlier firmware needed.
     for (const std::string& name : namesIn("/")) {
         const std::string path = "/" + name;
-        if (path == kPhotos || path == kState) continue;
+        if (path == kPhotos || path == kState || path == kUpdate) continue;
         Serial.printf("Deleting %s\n", path.c_str());
         removeAll(path);
     }
