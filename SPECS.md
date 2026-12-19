@@ -79,7 +79,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
   - The Arduino core approves a new version by itself before `setup()`, unless `verifyRollbackLater()` in `src/update.cpp` says no.
   - Waking from deep sleep doesn't go through the bootloader's choice of version. So the Frame restarts after installing, and ends the trial before it sleeps.
 
-  To test by hand, set `PLATFORMIO_BUILD_FLAGS` for `pio run` or the publish script. `-D TEST_LOOK_ON_RESET` looks for an update after every press of R. `-D TEST_TRIAL_CRASH` and `-D TEST_TRIAL_HANG` make a version that fails its trial. Never leave such a version published.
+  To test by hand, set `PLATFORMIO_BUILD_FLAGS` for `pio run` or the publish script. `-D TEST_LOOK_ON_RESET` looks for an update after every press of R; as the clock is wrong at that moment, it looks again a second later, so a version that fails uses up two tries. `-D TEST_TRIAL_CRASH` and `-D TEST_TRIAL_HANG` make a version that fails its trial. Never leave such a version published.
 
 - **Uploading a filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). **It erases the Local Stock and the Frame's state**, and the Frame doesn't need it: it downloads its Photos. Firmware uploads work normally and keep both.
 

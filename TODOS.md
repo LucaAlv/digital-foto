@@ -52,7 +52,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s (already recognised as `Press::Hold`, but it does nothing yet), or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
 
-16. **Firmware updates over Wi-Fi.** Built, but not yet tested on the real Frame. Nightly check at 3:00, install into the second slot, roll back if the new version doesn't boot and reach the server (see SPECS.md). To test by hand: a good update; versions that crash, hang and can't reach the server; a power cut during the download and during the trial. *Must work before the Frame is handed over.*
+16. ✅ **Firmware updates over Wi-Fi.** Nightly check at 3:00, install into the second slot, roll back if the new version doesn't boot and reach the server (see SPECS.md). Tested on the real Frame on 2026-12-19 against a server on the laptop: a good update, versions that crash, hang and can't reach the server, the limit of three tries, and power cuts during the download and the trial. Still to see once the Worker is deployed: an update over https from the real server, at 3:00 by itself. *Must work before the Frame is handed over.*
 
 ## Phase 6: Handover
 
