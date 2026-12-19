@@ -1,9 +1,12 @@
 // Frame Status: what the Frame last reported about itself (GLOSSARY.md).
 // Overwritten at every check-in, read by the Upload Page.
 
+import { isVersion } from "./firmware";
+
 export interface FrameReport {
   power: "mains" | "battery";
   showing: number | null; // Photo id, or null when nothing is on screen yet
+  firmware: string | null; // its version, or null from a Frame that doesn't report it
 }
 
 export interface FrameStatus extends FrameReport {
@@ -13,10 +16,11 @@ export interface FrameStatus extends FrameReport {
 // The Frame's report, checked. Null if it isn't one.
 export function readFrameReport(body: unknown): FrameReport | null {
   if (typeof body !== "object" || body === null) return null;
-  const { power, showing } = body as Record<string, unknown>;
+  const { power, showing, firmware = null } = body as Record<string, unknown>;
   if (power !== "mains" && power !== "battery") return null;
   if (showing !== null && !(Number.isInteger(showing) && (showing as number) > 0)) return null;
-  return { power, showing: showing as number | null };
+  if (firmware !== null && !isVersion(firmware)) return null;
+  return { power, showing: showing as number | null, firmware };
 }
 
 const KEY = "frame-status.json";

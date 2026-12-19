@@ -2,6 +2,9 @@
 #include <LittleFS.h>
 #include <esp_random.h>
 #include <esp_system.h>
+#include <esp_timer.h>
+#include <algorithm>
+#include <cstdlib>
 #include <sys/time.h>
 #include <string>
 #include <vector>
@@ -13,6 +16,7 @@
 #include "network.h"
 #include "stock.h"
 #include "strip_font.h"
+#include "update.h"
 #include "wake_up.h"
 
 EPaper epaper;
@@ -108,7 +112,7 @@ public:
     void removeFromStock(PhotoId photo) override { stock::remove(photo); }
 
     std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) override {
-        return network::checkIn(showing);
+        return network::checkIn(showing, update::runningVersion());
     }
     wake_up::Download download(const check_in::Photo& photo) override {
         const wake_up::Download result = downloadPart(photo);
@@ -147,11 +151,69 @@ constexpr std::int64_t kRetryFlashSeconds = 15 * 60;
 // TLS needs more than the default 8 KB.
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
+// A wake-up takes a few minutes at most. One that hangs ends in a restart, which
+// also sends a new version on trial back. Each call starts the time afresh.
+constexpr std::uint64_t kLongestWakeUs = 10ULL * 60 * 1000 * 1000;
+
+static void startWatchdog() {
+    static esp_timer_handle_t timer = nullptr;
+    if (!timer) {
+        esp_timer_create_args_t args{};
+        args.callback = [](void*) { abort(); };
+        args.name = "watchdog";
+        ESP_ERROR_CHECK(esp_timer_create(&args, &timer));
+    }
+    esp_timer_stop(timer);  // an error if it isn't running, which is fine
+    ESP_ERROR_CHECK(esp_timer_start_once(timer, kLongestWakeUs));
+}
+
+// For testing updates by hand (SPECS.md): how a new version fails its trial.
+static void failTrialIfAsked() {
+#if defined(TEST_TRIAL_CRASH)
+    abort();
+#elif defined(TEST_TRIAL_HANG)
+    while (true) delay(1000);
+#endif
+}
+
+// Keeps a new version that works, or restarts into the old one.
+static void endTrial(bool mounted) {
+    Serial.println("This firmware is new and on trial");
+    failTrialIfAsked();
+    const auto state = mounted ? stock::loadState() : std::nullopt;
+    if (update::passesTrial(mounted, state ? state->onPanel : std::nullopt)) {
+        Serial.println("It stays");
+        update::keep();
+    } else {
+        Serial.println("It failed; going back to the old one");
+        Serial.flush();
+        update::goBack();
+    }
+}
+
+// Does not return if it installed an update. A button press comes first, and the
+// update then gets a wake-up of its own.
+static void updateIfDue(const wake_up::Wake& wake, firmware_update::Record& record,
+                        const std::string& timezone) {
+    if (wake.press) return;
+    bool due = firmware_update::isDue(time(nullptr), record, timezone);
+#ifdef TEST_LOOK_ON_RESET
+    due = due || wake.powerOn;
+#endif
+    if (!due) return;
+    Serial.println("Looking for new firmware");
+    if (!update::look(record)) return;
+    Serial.println("Restarting into it");
+    Serial.flush();
+    esp_restart();
+}
+
 // One wake-up, then sleep. The keys are not read during a redraw or a check-in,
 // so presses then are ignored. The panel starts to flicker at once and the LED
 // stays on until the redraw is done: that is the answer to a press, as the panel
 // can't show an icon quickly.
 void setup() {
+    startWatchdog();
     const auto button = keys::begin();
     keys::setLed(button.has_value());
     Serial.begin(115200);
@@ -165,14 +227,30 @@ void setup() {
     Serial.printf("Woken by %s\n", button ? "a key" : wake.powerOn ? "power-on" : "the timer or a crash");
 
     std::int64_t sleepSeconds = kRetryFlashSeconds;
-    if (stock::mount()) {
+    // A new version that can't read the flash must not erase it.
+    const bool onTrial = update::isOnTrial();
+    bool mounted = stock::mount(/*mayFormat=*/!onTrial);
+    if (onTrial) {
+        endTrial(mounted);
+        startWatchdog();
+        if (!mounted) mounted = stock::mount(/*mayFormat=*/true);  // there was no old version
+    }
+    if (mounted) {
         auto state = stock::loadState();
         if (!state) {
             Serial.println("No saved state; starting afresh");
             state = frame_state::State(esp_random());
         }
+        // Before everything else, so that a version that crashes later on can
+        // still be replaced.
+        auto record = stock::loadUpdateRecord();
+        updateIfDue(wake, record, state->timezone);
+        startWatchdog();
+
         Board board;
         sleepSeconds = wake_up::run(wake, *state, board);
+        sleepSeconds = std::min(sleepSeconds, firmware_update::secondsUntilDue(
+                                                  time(nullptr), record, state->timezone));
     } else {
         Serial.println("The flash can't be used");
     }

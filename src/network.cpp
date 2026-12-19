@@ -4,7 +4,6 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include <WiFi.h>
-#include <functional>
 #include "crop_format.h"
 #include "settings.h"
 
@@ -21,16 +20,18 @@ constexpr std::uint32_t kWifiMs = 15 * 1000;
 constexpr std::uint32_t kConnectMs = 10 * 1000;
 constexpr std::uint32_t kHandshakeSeconds = 15;  // the core's default is 120
 constexpr std::uint16_t kAnswerMs = 10 * 1000;
-constexpr std::uint32_t kAllMs = 2 * 60 * 1000;
+constexpr std::uint32_t kCheckInMs = 2 * 60 * 1000;  // with its downloads
+constexpr std::uint32_t kFirmwareMs = 5 * 60 * 1000;
 
 std::optional<settings::Settings> current;
 std::uint32_t startedAt = 0;
+std::uint32_t allowedMs = 0;
 // One connection for all requests; HTTPClient keeps it open between them.
 NetworkClient plain;
 NetworkClientSecure encrypted;
 HTTPClient http;
 
-bool timeIsUp() { return millis() - startedAt >= kAllMs; }
+bool timeIsUp() { return millis() - startedAt >= allowedMs; }
 
 // Hands the body to a function, piece by piece. Stops the transfer if that
 // returns false or the time is up. HTTPClient also calls write(), with no bytes,
@@ -38,7 +39,6 @@ bool timeIsUp() { return millis() - startedAt >= kAllMs; }
 // says how long it is, as the Worker's do.
 class Body : public Stream {
 public:
-    using Take = std::function<bool(const std::uint8_t*, std::size_t)>;
     explicit Body(Take take) : take_(take) {}
 
     std::size_t write(const std::uint8_t* bytes, std::size_t count) override {
@@ -55,6 +55,9 @@ private:
 };
 
 bool connectWifi() {
+    // Still connected from the last request. The status alone can be out of date
+    // just after disconnect().
+    if (WiFi.getMode() == WIFI_STA && WiFi.status() == WL_CONNECTED) return true;
     WiFi.persistent(false);  // the settings stay where flash_settings.py put them
     WiFi.mode(WIFI_STA);
     WiFi.begin(current->wifiName.c_str(), current->wifiPassword.c_str());
@@ -75,41 +78,55 @@ void startRequest(const std::string& path) {
     http.begin(isEncrypted ? encrypted : plain, (current->server + path).c_str());
     http.addHeader("Authorization", ("Bearer " + current->frameKey).c_str());
 }
-}  // namespace
 
-std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) {
+// Everything until disconnect() has to fit in this time.
+bool connect(std::uint32_t ms) {
     startedAt = millis();
+    allowedMs = ms;
     current = settings::load();
     if (!current) {
         Serial.println("No settings; run `python3 tools/flash_settings.py`. Staying offline");
-        return std::nullopt;
+        return false;
     }
     if (!connectWifi()) {
         Serial.println("No Wi-Fi");
-        return std::nullopt;
+        return false;
     }
     encrypted.setHandshakeTimeout(kHandshakeSeconds);
     http.setConnectTimeout(kConnectMs);
     http.setTimeout(kAnswerMs);
+    return true;
+}
+
+// The body of the answer. Nothing if it broke off.
+std::optional<std::string> receiveText() {
+    std::string text;
+    Body body([&](const std::uint8_t* bytes, std::size_t count) {
+        text.append(reinterpret_cast<const char*>(bytes), count);
+        return true;
+    });
+    const int received = http.writeToStream(&body);
+    http.end();
+    return received >= 0 ? std::optional(text) : std::nullopt;
+}
+}  // namespace
+
+std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing, const std::string& firmware) {
+    if (!connect(kCheckInMs)) return std::nullopt;
 
     startRequest("/api/frame/check-in");
     http.addHeader("Content-Type", "application/json");
     // Todo 14 tells mains from battery.
     const std::string request = "{\"power\":\"mains\",\"showing\":" +
-                                (showing ? std::to_string(*showing) : "null") + "}";
+                                (showing ? std::to_string(*showing) : "null") +
+                                ",\"firmware\":\"" + firmware + "\"}";
     const int status = http.POST(String(request.c_str()));
     if (status != HTTP_CODE_OK) {
         Serial.printf("The check-in failed: %d\n", status);
         return std::nullopt;
     }
-    std::string json;
-    Body body([&](const std::uint8_t* bytes, std::size_t count) {
-        json.append(reinterpret_cast<const char*>(bytes), count);
-        return true;
-    });
-    const int received = http.writeToStream(&body);
-    http.end();
-    const auto reply = received >= 0 ? check_in::parse(json) : std::nullopt;
+    const auto json = receiveText();
+    const auto reply = json ? check_in::parse(*json) : std::nullopt;
     if (!reply) {
         Serial.println("The check-in's reply is unusable");
         return std::nullopt;
@@ -153,6 +170,33 @@ Download fetchCrop(PhotoId photo, canvas::Orientation orientation, File& file) {
     // A whole answer of another length is this Photo's fault, not the connection's.
     const bool wrongLength = received >= 0 || got > crop_format::kBytes;
     return wrongLength ? Download::Skipped : Download::Stopped;
+}
+
+std::optional<firmware_update::Published> publishedFirmware() {
+    if (!connect(kFirmwareMs)) return std::nullopt;
+    startRequest("/api/frame/firmware");
+    const int status = http.GET();
+    if (status != HTTP_CODE_OK) {
+        Serial.printf("No firmware to compare with: %d\n", status);  // 404: none published yet
+        return std::nullopt;
+    }
+    const auto json = receiveText();
+    const auto published = json ? firmware_update::parse(*json) : std::nullopt;
+    if (!published) Serial.println("The answer about the firmware is unusable");
+    return published;
+}
+
+bool fetchFirmware(const std::string& version, const Take& take) {
+    startRequest("/api/frame/firmware/" + version);
+    const int status = http.GET();
+    if (status != HTTP_CODE_OK) {
+        Serial.printf("No firmware: %d\n", status);
+        return false;
+    }
+    Body body(take);
+    const int received = http.writeToStream(&body);
+    http.end();
+    return received >= 0;
 }
 
 void disconnect() {
