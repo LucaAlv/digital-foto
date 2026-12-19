@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPassword, newUploadKey, sendAll, sizeWarning } from "../../public/js/send.js";
+import { checkPassword, newUploadKey, sendAll, sizeWarning, whatHappensNext } from "../../public/js/send.js";
 
 const CROP_BYTES = 192_000;
 
@@ -257,5 +257,28 @@ describe("Checking the family password when it is typed in", () => {
       new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
 
     expect(await checkPassword("apfelbaum", silent, { timeoutMs: 20 })).toBe("no connection");
+  });
+});
+
+// "Usually": a Slideshow change shows a waiting New Photo too, so with a short
+// Slideshow interval and rare checks they appear faster than one per check.
+// "The Photo you sent", not "it": after a partial failure, this follows
+// "1 not sent; tap Send all to try it again."
+describe("What happens after sending", () => {
+  it("says that several Photos appear one at a time, with others' in between", () => {
+    expect(whatHappensNext(8)).toBe(
+      "At its next check, or once quiet hours end, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
+        "If someone else is sending too, their Photos may appear in between.",
+    );
+  });
+
+  it("says that a single Photo may have to wait its turn", () => {
+    expect(whatHappensNext(1)).toBe(
+      "At its next check, or once quiet hours end, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.",
+    );
+  });
+
+  it("says nothing when nothing was sent", () => {
+    expect(whatHappensNext(0)).toBe("");
   });
 });

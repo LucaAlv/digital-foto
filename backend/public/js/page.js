@@ -9,7 +9,7 @@ import { $, cloneCard } from "./dom.js";
 import { DecoderUnavailable } from "./heic.js";
 import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
 import { prepareCrop, previewCrop } from "./prepare.js";
-import { checkPassword, newUploadKey, sendAll, sizeWarning } from "./send.js";
+import { checkPassword, newUploadKey, sendAll, sizeWarning, whatHappensNext } from "./send.js";
 import { setUpSettings } from "./settings-screen.js";
 import { drawStrip, STRIP_HEIGHT } from "./strip.js";
 
@@ -130,6 +130,7 @@ picker.addEventListener("change", () => {
       ? `Up to ${MAX_BATCH} Photos at a time. Send these, then choose the other ${picked.length - room}.`
       : "",
   );
+  if (picked.length) $(".what-next").textContent = ""; // it would cover the new cards
   picker.value = ""; // so the same Photos can be picked again
   render();
 });
@@ -275,6 +276,7 @@ $("[data-action=send-all]").addEventListener("click", async () => {
   const toSend = batch.filter(isSendable);
   sending = true;
   $(".summary").textContent = "";
+  $(".what-next").textContent = "";
   render();
   const awake = await keepScreenOn();
 
@@ -306,6 +308,7 @@ $("[data-action=send-all]").addEventListener("click", async () => {
   for (const item of batch.filter((item) => item.state === "sent")) item.card.remove();
   batch = batch.filter((item) => item.state !== "sent");
   $(".summary").textContent = summary(sent, batch.filter((item) => item.state === "failed").length);
+  $(".what-next").textContent = whatHappensNext(sent);
   render();
 
   if (result.wrongPassword) {
@@ -317,7 +320,7 @@ $("[data-action=send-all]").addEventListener("click", async () => {
 /** @param {number} sent @param {number} failed */
 function summary(sent, failed) {
   const parts = [];
-  if (sent) parts.push(`${sent} ${sent === 1 ? "Photo" : "Photos"} sent. The Frame shows ${sent === 1 ? "it" : "them"} after its next check-in.`);
+  if (sent) parts.push(`${sent} ${sent === 1 ? "Photo" : "Photos"} sent.`);
   if (failed) parts.push(`${failed} not sent; tap Send all to try ${failed === 1 ? "it" : "them"} again.`);
   return parts.join(" ");
 }
