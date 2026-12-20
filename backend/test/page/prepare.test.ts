@@ -19,13 +19,13 @@ const whole = (img: { width: number; height: number }) => ({ x: 0, y: 0, width: 
 const WHITE: RGB = [255, 255, 255];
 const BLACK: RGB = [0, 0, 0];
 
-// Colour codes: SPECS.md. RGB values: Seeed's Spectra 6 dither palette.
+// Colour codes and how the inks look, both from SPECS.md.
 const PANEL_COLOURS: [string, RGB, number][] = [
   ["white", WHITE, 0x0],
-  ["green", [29, 185, 84], 0x2],
-  ["red", [229, 57, 53], 0x6],
-  ["yellow", [255, 216, 0], 0xb],
-  ["blue", [0, 76, 255], 0xd],
+  ["green", [37, 139, 94], 0x2],
+  ["red", [222, 0, 0], 0x6],
+  ["yellow", [255, 253, 0], 0xb],
+  ["blue", [0, 92, 212], 0xd],
   ["black", BLACK, 0xf],
 ];
 
@@ -56,7 +56,7 @@ describe("prepareCrop", () => {
   });
 
   it("keeps only the crop box, scaled to fill the panel", () => {
-    const RED: RGB = [229, 57, 53];
+    const RED: RGB = [222, 0, 0];
     // A 4:3 Photo; the 5:3 box leaves 120 red rows above and below.
     const photo = image(1600, 1200, (x, y) =>
       y < 120 || y >= 1080 ? RED : x < 800 ? BLACK : WHITE,
@@ -87,7 +87,7 @@ describe("prepareCrop", () => {
     ["mid-grey", [128, 128, 128]],
     ["skin tone", [224, 172, 140]],
   ] as [string, RGB][])(
-    "dithers %s into a mix of panel colours that averages back to it",
+    "dithers %s into a mix of inks that looks like it on the panel",
     (_, rgb) => {
       const photo = image(800, 480, () => rgb);
       const bytes = prepareCrop(photo, whole(photo), "landscape");
@@ -98,28 +98,79 @@ describe("prepareCrop", () => {
       for (const byte of bytes) {
         for (const code of [byte >> 4, byte & 0x0f]) {
           used.add(code);
-          rgbOf.get(code)!.forEach((v, c) => (sum[c] += v));
+          rgbOf.get(code)!.forEach((v, c) => (sum[c] += (v / 255) ** 1.9));
         }
       }
-      const mean = sum.map((v) => v / (800 * 480));
+      // On our panel, dots mix with a gamma of 1.9 (SPECS.md).
+      const mean = sum.map((v) => 255 * (v / (800 * 480)) ** (1 / 1.9));
       mean.forEach((v, c) => expect(Math.abs(v - rgb[c])).toBeLessThan(6));
       expect(used.size).toBeGreaterThan(1);
     },
   );
+
+  // Worked by hand: (128 / 255) ** gamma. At 2.2 that is the grey's share of
+  // white's light, at 1 its share of white's sRGB number.
+  it.each([
+    [1, 0.502],
+    [1.6, 0.332],
+    [2.2, 0.22],
+  ])("with mixing gamma %f, gives mid-grey %f white dots", (mixingGamma, share) => {
+    const grey = 128;
+    const photo = image(800, 480, () => [grey, grey, grey]);
+    const palette = [
+      { rgb: WHITE, code: 0x0 },
+      { rgb: BLACK, code: 0xf },
+    ];
+    const bytes = prepareCrop(photo, whole(photo), "landscape", { palette, mixingGamma });
+    let white = 0;
+    for (const byte of bytes) white += Number(byte >> 4 === 0x0) + Number((byte & 0x0f) === 0x0);
+    expect(white / (800 * 480)).toBeCloseTo(share, 2);
+  });
+
+  it("draws with the palette it is given", () => {
+    // By the usual palette, this dull green would be mixed from several colours.
+    const dullGreen: RGB = [71, 106, 86];
+    const photo = image(800, 480, () => dullGreen);
+    const palette = [
+      { rgb: WHITE, code: 0x0 },
+      { rgb: dullGreen, code: 0x2 },
+      { rgb: BLACK, code: 0xf },
+    ];
+    for (const mixingGamma of [1, 1.6]) {
+      const bytes = prepareCrop(photo, whole(photo), "landscape", { palette, mixingGamma });
+      expect(bytes.every((b) => b === 0x22)).toBe(true);
+    }
+  });
 });
 
 describe("previewCrop", () => {
   it.each([
     ["landscape", 800, 480],
     ["portrait", 480, 800],
-  ] as const)("shows a %s Crop exactly as the Photo was, when it already used panel colours", (orientation, w, h) => {
+  ] as const)("shows a %s Crop the way the Photo was, when it already used the inks", (orientation, w, h) => {
     const [, red] = PANEL_COLOURS[2];
     const [, blue] = PANEL_COLOURS[4];
     // Different in every quadrant's direction, so a wrong turn or mirror shows.
-    const photo = image(w, h, (x, y) => (x < w / 4 && y < h / 3 ? red : y % 7 === 0 ? BLACK : blue));
+    const photo = image(w, h, (x, y) => (x < w / 4 && y < h / 3 ? red : y > h / 2 ? BLACK : blue));
     const preview = previewCrop(prepareCrop(photo, whole(photo), orientation), orientation);
     expect(preview.width).toBe(w);
     expect(preview.height).toBe(h);
-    expect(preview.data).toEqual(photo.data);
+    // Near an edge the two sides blend, so look inside each area.
+    for (const [x, y] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.45], [0.9, 0.9]]) {
+      const at = (Math.round(y * h) * w + Math.round(x * w)) * 4;
+      expect([...preview.data.subarray(at, at + 4)]).toEqual([...photo.data.subarray(at, at + 4)]);
+    }
+  });
+
+  // The browser shrinks the preview by averaging sRGB numbers. Bare dots would
+  // come out far darker there than on the panel.
+  it.each([90, 128, 200])("still looks like grey %i after the browser has shrunk it", (grey) => {
+    const photo = image(800, 480, () => [grey, grey, grey]);
+    const { data } = previewCrop(prepareCrop(photo, whole(photo), "landscape"), "landscape");
+    for (const channel of [0, 1, 2]) {
+      let sum = 0;
+      for (let i = channel; i < data.length; i += 4) sum += data[i];
+      expect(Math.abs(sum / (800 * 480) - grey)).toBeLessThan(6);
+    }
   });
 });

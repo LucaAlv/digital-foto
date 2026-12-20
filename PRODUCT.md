@@ -51,7 +51,7 @@ A web page that can be saved to the phone's home screen, protected by one shared
 
 1. On first open, it asks "Who are you?" and remembers the name on that phone.
 2. The Family Member picks one or several Photos.
-3. For each Photo, it shows two **Crops** side by side, landscape 800×480 and portrait 480×800, both centred automatically and both already dithered to the panel's 6 colours. This preview is exactly what the Frame will show. If both look fine, one tap is enough; otherwise the Family Member drags or zooms a crop box.
+3. For each Photo, it shows two **Crops** side by side, landscape 800×480 and portrait 480×800, both centred automatically and both already dithered to the panel's 6 colours. This preview is the Crop as the Frame will show it, seen from a few steps away, where the single dots blend. If both look fine, one tap is enough; otherwise the Family Member drags or zooms a crop box.
 4. An optional Caption, shared across the batch and editable per Photo.
 5. "Send all" uploads both ready-to-draw Crops plus the original.
 

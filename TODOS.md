@@ -36,7 +36,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 20. **Check the Upload Page on a real phone** (from 9). The hand checks at the end of [backend/README.md](backend/README.md): a sideways Photo, a HEIC, a 48 MP Photo, pinching a Crop box, and the page saved to the home screen.
 
-21. **Tune the palette on the panel** (from 8). Compare prepared Crops on the real panel with their previews and adjust the palette colours in `backend/public/js/prepare.js`. *Photos already sent keep their old dithering, so do this before the family starts sending.*
+21. ✅ **Tune the palette on the panel** (from 8). Compare prepared Crops on the real panel with their previews and adjust the palette colours in `backend/public/js/prepare.js`. The values and how they were chosen are in [SPECS.md](SPECS.md). *Photos already sent keep their old dithering, so do this before the family starts sending.*
 
 ## Phase 4: Frame on real hardware
 
