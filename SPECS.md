@@ -34,6 +34,26 @@ The Sense board id (`seeed-xiao-esp32-s3-sense`) builds, but it uses only 8 MB o
 | Full refresh | about 12–15 s (Seeed); users measured over 20 s; slower in the cold. **Ours: `epaper.update()` takes 34.5 s** (wake, sending the buffer, refresh, sleep; measured 2026-12-18 at room temperature) |
 | Partial refresh | not supported (forcing it makes the whites drift blue) |
 
+### How the inks look
+
+Tuned on our panel on 2026-12-19 for the dithering in `backend/public/js/prepare.js`. Eyes adapt to the panel, so its own white counts as 255 and its black as 0:
+
+| Ink | sRGB |
+|---|---|
+| White | 255, 255, 255 |
+| Green | 37, 139, 94 |
+| Red | 222, 0, 0 |
+| Yellow | 255, 253, 0 |
+| Blue | 0, 92, 212 |
+| Black | 0, 0, 0 |
+
+- **Where they come from:** phone photos in daylight of the six plain inks and of 100 dithered patches whose mixture is known. The two agree to within about 25 of 255, and these are the averages. Seeed's own dither palette is much too vivid, above all its green.
+- **Mixing gamma 1.9:** dots are averaged as `(value / 255) ^ 1.9`. Averaging sRGB numbers (1) came out too bright in the photos, averaging light (2.2) too dark. Between 1.3, 1.6 and 1.9 the difference is small; 1.9 was chosen by eye, with 1.3 looking too red in the dark areas.
+- **Dithering error below 0:** kept down to -255 (`clamp` in `prepare.js`). Cut off at 0, dark greys turn green and vivid pinks pale. Compared on the panel on 2026-12-20 with -64, which gives duller grass; -255 was chosen by eye, although a dark area right below a vivid green one then starts too dark, for about 25 rows, and stays faintly green to about row 60.
+- The mixing gamma was chosen before that change and not compared again since (todo 22).
+- **Out of reach:** no mix of the inks gives vivid turquoise or pink. Turquoise comes out as plain blue, magenta as plain red.
+- To try other values on the panel: `tools/palette_chart/`.
+
 ## Buttons (EE04)
 
 | Key | GPIO | XIAO pin |
