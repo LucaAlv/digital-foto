@@ -1,4 +1,5 @@
 import { hasBearer, hasPassword } from "./auth";
+import { currentFirmware, getFirmware } from "./firmware";
 import { loadFrameStatus, readFrameReport, saveFrameStatus } from "./frame-status";
 import {
   addPhoto,
@@ -33,7 +34,7 @@ export default {
     if (req.method === "POST" && url.pathname === "/api/frame/check-in") {
       if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
       const report = readFrameReport(await req.json().catch(() => null));
-      if (!report) return new Response("Expected { power, showing }", { status: 400 });
+      if (!report) return new Response("Expected { power, showing, firmware? }", { status: 400 });
       await saveFrameStatus(env.PHOTOS, report);
       const [photos, settings] = await Promise.all([listPhotos(env.PHOTOS), loadSettings(env.PHOTOS)]);
       return Response.json({
@@ -47,6 +48,20 @@ export default {
     if (req.method === "GET" && cropRoute) {
       if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
       const body = await getCrop(env.PHOTOS, Number(cropRoute[1]), cropRoute[2] as Orientation);
+      if (!body) return new Response("Not found", { status: 404 });
+      return new Response(body, { headers: { "content-type": "application/octet-stream" } });
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/frame/firmware") {
+      if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
+      const firmware = await currentFirmware(env.PHOTOS);
+      return firmware ? Response.json(firmware) : new Response("Not found", { status: 404 });
+    }
+
+    const firmwareRoute = /^\/api\/frame\/firmware\/([0-9a-f]{64})$/.exec(url.pathname);
+    if (req.method === "GET" && firmwareRoute) {
+      if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
+      const body = await getFirmware(env.PHOTOS, firmwareRoute[1]!);
       if (!body) return new Response("Not found", { status: 404 });
       return new Response(body, { headers: { "content-type": "application/octet-stream" } });
     }

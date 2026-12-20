@@ -11,11 +11,12 @@ One request per wake-up. The Frame reports its Frame Status and gets everything 
 Request:
 
 ```json
-{ "power": "mains", "showing": 12 }
+{ "power": "mains", "showing": 12, "firmware": "9e94…" }
 ```
 
 - `power`: `"mains"` or `"battery"`.
 - `showing`: the id of the Photo on screen, or `null`.
+- `firmware`: the version the Frame runs, 64 hex digits. Optional.
 
 Anything else gets `400`, and the last good Frame Status is kept.
 
@@ -53,6 +54,20 @@ The bytes are the panel's frame buffer, so the Frame can `pushImage(0, 0, 800, 4
 - A **portrait** Crop (480 × 800) is turned **clockwise** onto the panel: its top edge runs down the panel's right edge. If the case stands the other way in portrait, flip `PORTRAIT_CLOCKWISE` in `backend/public/js/prepare.js`.
 
 The Upload Page makes these bytes on the phone (ADR 0002) with `prepareCrop`, which crops, scales and Floyd-Steinberg-dithers the Photo against the panel's palette.
+
+### `GET /api/frame/firmware`
+
+The firmware the Frame should run: the one published last with `tools/publish_firmware.py`.
+
+```json
+{ "version": "9e94…", "size": 1297456 }
+```
+
+`version` is the SHA-256 of the build's `firmware.elf`, which is also part of the image, and `size` is in bytes. `404` if none was published yet. The Frame installs any version other than its own, so an older one works too.
+
+### `GET /api/frame/firmware/{version}`
+
+That version's `firmware.bin` as `application/octet-stream`, or `404`. Older versions stay available.
 
 ## For the Upload Page
 
@@ -98,10 +113,10 @@ Takes it out again. `204`, also if it wasn't in the trash, or `404` if it is gon
 `{ "status": null }` before the first check-in, otherwise:
 
 ```json
-{ "status": { "power": "battery", "showing": 12, "lastCheckIn": 1797500000 } }
+{ "status": { "power": "battery", "showing": 12, "firmware": "9e94…", "lastCheckIn": 1797500000 } }
 ```
 
-`lastCheckIn` is Unix seconds.
+`lastCheckIn` is Unix seconds. `firmware` is `null`, or missing, if the Frame didn't report it. The Upload Page doesn't show it.
 
 ### `GET /api/settings`
 
@@ -141,6 +156,8 @@ One private R2 bucket:
 | `uploads/<upload key>` | the id given to that upload |
 | `next-photo-id` | the next id, advanced with a conditional write so two uploads at once never share an id |
 | `frame-status.json` | the last Frame Status |
+| `firmware/<version>.bin` | a published firmware |
+| `firmware/current.json` | the version the Frame should run, and its size; written after its file |
 | `settings.json` | the family's settings; missing or unusable, the defaults apply |
 
 Once a day (`triggers` in `wrangler.jsonc`) a clean-up removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days.

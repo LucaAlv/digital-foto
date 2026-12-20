@@ -28,7 +28,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 9. ✅ **Upload Page: sending.** Ask the name once, pick several Photos, two crop boxes each with one-tap default, Caption, "Send all". The preview must show the Caption Strip: the Frame paints it white over the bottom 56 px of each Crop (`caption_strip::kHeight`), in portrait along the portrait's own bottom edge. Works when saved to the home screen. *What the family uses.*
 
-10. **Upload Page: managing.** All Photos, delete with a 30-day trash, Frame Status line. Also two loose ends from sending: a retry after a lost reply stores the Photo twice (send an upload key so the Worker recognises the retry), and an upload that fails partway leaves its Crops in R2, invisible to the Frame (clean them up). *Completes the family side.*
+10. ✅ **Upload Page: managing.** All Photos, delete with a 30-day trash, Frame Status line. Also two loose ends from sending: a retry after a lost reply stores the Photo twice (send an upload key so the Worker recognises the retry), and an upload that fails partway leaves its Crops in R2, invisible to the Frame (clean them up). *Completes the family side.*
 
 ### Loose ends from 6, 8 and 9
 
@@ -46,13 +46,13 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 13. ✅ **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep 30, remove deleted ones, and keep working from the Local Stock when offline (`wake_up`). Everything the Frame remembers is in flash (`frame_state`), so it survives sleep and power loss. The time comes from the check-in. The Wi-Fi, the server and the secret key are flashed separately (see SPECS.md). *Makes the Frame self-running.*
 
-14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. *Uses the schedule from todo 5.*
+14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. Don't install firmware on a low battery. *Uses the schedule from todo 5.*
 
 ## Phase 5: Remote care
 
 15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s (already recognised as `Press::Hold`, but it does nothing yet), or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
 
-16. **Firmware updates over Wi-Fi.** Nightly check, install into the second slot, roll back if the new version doesn't boot and reach the server. The Schedule sleeps from 22:00 to 07:00, so the nightly check needs its own wake-up added to `planWake`. *Must work before the Frame is handed over.*
+16. ✅ **Firmware updates over Wi-Fi.** Nightly check at 3:00, install into the second slot, roll back if the new version doesn't boot and reach the server (see SPECS.md). Tested on the real Frame on 2026-12-19 against a server on the laptop: a good update, versions that crash, hang and can't reach the server, the limit of three tries, and power cuts during the download and the trial. Still to see once the Worker is deployed: an update over https from the real server, at 3:00 by itself. *Must work before the Frame is handed over.*
 
 ## Phase 6: Handover
 
