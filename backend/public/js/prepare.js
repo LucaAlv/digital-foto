@@ -153,10 +153,11 @@ function spread(rgb, x, y, error, share) {
 }
 
 // Keeps the error from piling up where no mix of inks can reach the colour. Below
-// 0 it must live on, or dark areas never pay back the green dots in them and turn
-// green. Above 255 it must not, or vivid turquoise turns white.
+// 0 some must live on, or dark areas never pay back the green dots in them and turn
+// green; with much more, a vivid area darkens the top of a dark one below it. Above
+// 255 none may, or vivid turquoise turns white.
 /** @param {number} v */
-const clamp = (v) => Math.min(255, Math.max(-255, v));
+const clamp = (v) => Math.min(255, Math.max(-64, v));
 
 // Where panel pixel (x, y) comes from in the 480 × 800 portrait Crop.
 /** @param {number} x @param {number} y */
