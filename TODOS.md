@@ -2,7 +2,7 @@
 
 Rough order. Each todo gets planned in detail when it is picked up. Firmware logic is written test-first and runs as native tests without hardware. See [PRODUCT.md](PRODUCT.md) for the design.
 
-✅ = built and merged. Numbers stay fixed, since the code and other todos refer to them, so later additions (19–22) sit out of order.
+✅ = built and merged. Numbers stay fixed, since the code and other todos refer to them, so later additions (19–24) sit out of order.
 
 ## Phase 1: Foundation
 
@@ -32,13 +32,42 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ### Loose ends from 6, 8 and 9
 
-19. **Deploy the backend** (from 6). Follow "First deploy" in [backend/README.md](backend/README.md): create the R2 bucket, set `FRAME_KEY` and `FAMILY_PASSWORD`, deploy. Skip if this has already happened; the repo has no record of it. *Needed by 20 and by 13 on the real Frame.*
+19. **Deploy the backend** (from 6). Follow "First deploy" in [backend/README.md](backend/README.md): create the R2 bucket, set `FRAME_KEY` and `FAMILY_PASSWORD`, deploy. Skip if this has already happened; the repo has no record of it. 24 replaces both secrets, so send only test Photos until it is done. *Needed by 20 and by 13 on the real Frame.*
 
 20. **Check the Upload Page on a real phone** (from 9). The hand checks at the end of [backend/README.md](backend/README.md): a sideways Photo, a HEIC, a 48 MP Photo, pinching a Crop box, and the page saved to the home screen.
 
 21. ✅ **Tune the palette on the panel** (from 8). Compare prepared Crops on the real panel with their previews and adjust the palette colours in `backend/public/js/prepare.js`. The values and how they were chosen are in [SPECS.md](SPECS.md). *Photos already sent keep their old dithering, so do this before the family starts sending.*
 
 22. **Look at the tuned palette on the panel once more** (from 21). After the mixing gamma was chosen by eye, the dithering changed (`clamp` in `backend/public/js/prepare.js`): dark greys no longer turn green, and vivid pinks no longer turn pale. That dithering was chosen on the panel on 2026-12-20, but the gamma was not compared again. Make the charts again with `tools/palette_chart/`, with a Photo that has dark areas, and check that 1.9 is still the best column. Also judge vivid turquoise (0, 200, 220), which comes out as plain blue, where the old dithering mixed in some green: a better match would need the colour moved into the inks' range before dithering. *Photos already sent keep their dithering, so do this before the family starts sending.*
+
+### Before the family starts sending
+
+23. **Upload Page in German.** All text on the page in German, informal ("du"). The Frame's own text already is. Only German, without a language switch or a translation layer. Code, docs and the API stay English. *Do it before 24, so the text 24 adds is written in German once.*
+
+    - Settle the German word for each visible term first (Frame, Photo, Caption, All Photos, trash, Settings, quiet hours) and add it to [GLOSSARY.md](GLOSSARY.md), so the page uses one word for each thing.
+    - The text is in `index.html` (also `lang`, the `aria-label`s and placeholders), `manifest.webmanifest`, `page.js`, `album-screen.js`, `album.js`, `send.js`, `settings.js` and `settings-screen.js`.
+    - Not only words: dates (`en-GB` in `album-screen.js`), decimal commas ("14,2 MB"), and singular and plural forms.
+    - `reasonFor` in `send.js` shows the Worker's English reason for a `400`. Show a German sentence instead; the Worker's reasons stay English, for developers.
+    - The page tests check the wording, so change the expected text there first. Then look at every screen at phone width, since German is longer, above all on buttons.
+
+24. **Several Frames, kept apart.** One Frame goes to each side of the family, and perhaps more later. Photos of one side mean nothing to the other, so each Frame gets its own Photos, trash, Settings, Frame Status, family password and secret key. One Worker, one bucket and one Upload Page serve them all. *Do it before the family starts sending: afterwards, stored Photos have to be moved and new passwords handed out.*
+
+    How it works:
+
+    - **The token picks the Frame.** A Frame's key or a family password belongs to exactly one Frame, so the API paths stay as they are and the firmware doesn't change. A request can only reach the Frame its token belongs to.
+    - **The list of Frames is one Worker secret**, `FRAMES`, instead of `FRAME_KEY` and `FAMILY_PASSWORD`: for each Frame an id that never changes, a name for the page ("Oma & Opa Nord"), a key and a password. Another gift is another entry, without new code. If the list is unusable or two entries share an id, key or password, the Worker lets nobody in.
+    - **Storage:** everything except `firmware/` moves under `frames/<id>/`, including the Photo counter and the upload keys. The functions in `photos.ts`, `settings.ts` and `frame-status.ts` already take the bucket as a parameter, so they can get one that adds the prefix. The daily clean-up runs for every Frame in the list, and a failure for one must not stop the others.
+    - **On the phone:** it remembers one password per Frame, and Settings gets "add another Frame". Most Family Members have one and see no difference. A `401` forgets only that Frame's password. A phone with the old single password keeps working.
+    - **Sending:** with several Frames, the Family Member chooses one or more for each batch. Nothing is chosen beforehand, so no Photo goes to the wrong side by accident. The page sends the batch once per Frame, with the same upload keys. The result is shown per Frame, and a retry goes only where it failed.
+    - **A Photo sent to two Frames is two Photos.** Deleting it from one leaves the other, and the page says so.
+    - **All Photos, Settings and Frame Status** are shown for one Frame at a time, always with its name, and a switch when the phone knows several.
+
+    Also part of it:
+
+    - `tools/flash_settings.py` reads only `settings.ini`. Let it take another file, so each Frame keeps its own, and make git ignore those too: they hold secrets.
+    - If the Worker already holds Photos worth keeping, move them under the first Frame's prefix. Otherwise start empty, and let a Frame that was used for testing check in once before the first Photo is sent. Ids start at 1 again, and it would take a new Photo with an id it knows for an old one.
+    - Test above all that nothing crosses over: with one Frame's password or key, no request can list, load, delete or restore another Frame's Photos, or change its Settings.
+    - Update PRODUCT.md, GLOSSARY.md (Frame, Family Member, the family password), `docs/api.md` and `backend/README.md`, and record the decision as ADR 0004. The alternative was a separate Worker for each family: hardly any code, but shared Photos would have to be sent twice by hand, and every deploy and firmware update repeated.
 
 ## Phase 4: Frame on real hardware
 
@@ -52,7 +81,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ## Phase 5: Remote care
 
-15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s (already recognised as `Press::Hold`, but it does nothing yet), or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. *Lets a visitor fix the Wi-Fi.*
+15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s (already recognised as `Press::Hold`, but it does nothing yet), or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. The form and the notice are in German. *Lets a visitor fix the Wi-Fi.*
 
 16. ✅ **Firmware updates over Wi-Fi.** Nightly check at 3:00, install into the second slot, roll back if the new version doesn't boot and reach the server (see SPECS.md). Tested on the real Frame on 2026-12-19 against a server on the laptop: a good update, versions that crash, hang and can't reach the server, the limit of three tries, and power cuts during the download and the trial. Still to see once the Worker is deployed: an update over https from the real server, at 3:00 by itself. *Must work before the Frame is handed over.*
 
@@ -60,7 +89,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 17. **Case.** 3D-printed case that stands in both Orientations, buttons on one edge with ◀ ▶ ⟳ labels, room for the battery if it fits, and a light hole for the board's LED, which shows that a press was noticed.
 
-18. **Flashing and handover checklist.** Per-Frame secret key, the grandparents' Wi-Fi, a final test of every button, the Upload Page link sent to the family.
+18. **Flashing and handover checklist.** Once per Frame: its entry in the list of Frames (24), its secret key, the grandparents' Wi-Fi, a final test of every button, the Upload Page link and this Frame's password sent to its side of the family.
 
 ## Later
 
@@ -68,3 +97,4 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 - **Face-aware default Crops.** A better starting position for the two Crops on upload.
 - **Silence alert.** Email or push notification to the family when the Frame hasn't checked in for 24 h.
 - **Tilt switch.** Optional hardware to detect the Orientation automatically.
+- **Try firmware on one Frame first.** A published firmware reaches every Frame the same night, and the trial doesn't cover drawing or the keys (see SPECS.md). With several Frames given away (24), let one Frame get a new version before the others.
