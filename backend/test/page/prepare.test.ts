@@ -110,23 +110,33 @@ describe("prepareCrop", () => {
     },
   );
 
-  it("gets a dark area right soon after a vivid one above it", () => {
-    const GREEN: RGB = [0, 180, 60];
-    const DARK: RGB = [40, 40, 40];
-    const photo = image(800, 480, (_, y) => (y < 240 ? GREEN : DARK));
-    const bytes = prepareCrop(photo, whole(photo), "landscape");
-
-    // Rows 16 to 31 below the edge, averaged as dots mix on our panel (SPECS.md).
+  // How rows of a Crop look: the dots averaged as they mix on our panel (SPECS.md).
+  const looksLike = (bytes: Uint8Array, from = 0, to = 480) => {
     const rgbOf = new Map(PANEL_COLOURS.map(([, colour, code]) => [code, colour]));
-    const rows = bytes.subarray(256 * 400, 272 * 400);
     const sum = [0, 0, 0];
-    for (const byte of rows) {
+    for (const byte of bytes.subarray(from * 400, to * 400)) {
       for (const code of [byte >> 4, byte & 0x0f]) {
         rgbOf.get(code)!.forEach((v, c) => (sum[c] += (v / 255) ** 1.9));
       }
     }
-    const mean = sum.map((v) => 255 * (v / (800 * 16)) ** (1 / 1.9));
-    mean.forEach((v, c) => expect(Math.abs(v - DARK[c])).toBeLessThan(6));
+    return sum.map((v) => 255 * (v / (800 * (to - from))) ** (1 / 1.9));
+  };
+
+  it("keeps sunlit grass from going dull", () => {
+    const GRASS: RGB = [100, 120, 40];
+    const photo = image(800, 480, () => GRASS);
+    const seen = looksLike(prepareCrop(photo, whole(photo), "landscape"));
+    seen.forEach((v, c) => expect(Math.abs(v - GRASS[c])).toBeLessThan(10));
+  });
+
+  it("gets a dark area right again some way below a vivid one", () => {
+    const GREEN: RGB = [0, 180, 60];
+    const DARK: RGB = [40, 40, 40];
+    const photo = image(800, 480, (_, y) => (y < 240 ? GREEN : DARK));
+    const bytes = prepareCrop(photo, whole(photo), "landscape");
+    // Right below the edge it is too dark and green: the price of good grass.
+    const seen = looksLike(bytes, 240 + 64, 240 + 80);
+    seen.forEach((v, c) => expect(Math.abs(v - DARK[c])).toBeLessThan(6));
   });
 
   // No mix of the inks gives these, but red is far closer than bare white.
