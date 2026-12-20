@@ -49,7 +49,8 @@ Tuned on our panel on 2026-12-19 for the dithering in `backend/public/js/prepare
 
 - **Where they come from:** phone photos in daylight of the six plain inks and of 100 dithered patches whose mixture is known. The two agree to within about 25 of 255, and these are the averages. Seeed's own dither palette is much too vivid, above all its green.
 - **Mixing gamma 1.9:** dots are averaged as `(value / 255) ^ 1.9`. Averaging sRGB numbers (1) came out too bright in the photos, averaging light (2.2) too dark. Between 1.3, 1.6 and 1.9 the difference is small; 1.9 was chosen by eye, with 1.3 looking too red in the dark areas.
-- Very dark greys come out slightly green.
+- **Dark areas:** the gamma was chosen while the dithering still turned dark greys green and vivid pinks pale. That is fixed since, but not yet seen on the panel (todo 22).
+- **Out of reach:** no mix of the inks gives vivid turquoise or pink. Turquoise comes out as plain blue, magenta as plain red.
 - To try other values on the panel: `tools/palette_chart/`.
 
 ## Buttons (EE04)

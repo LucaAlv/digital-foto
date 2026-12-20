@@ -86,6 +86,8 @@ describe("prepareCrop", () => {
   it.each([
     ["mid-grey", [128, 128, 128]],
     ["skin tone", [224, 172, 140]],
+    ["dark grey", [40, 40, 40]],
+    ["dark purple", [60, 30, 50]],
   ] as [string, RGB][])(
     "dithers %s into a mix of inks that looks like it on the panel",
     (_, rgb) => {
@@ -108,6 +110,18 @@ describe("prepareCrop", () => {
     },
   );
 
+  // No mix of the inks gives these, but red is far closer than bare white.
+  it.each([
+    ["magenta", [255, 0, 255]],
+    ["deep pink", [255, 20, 147]],
+  ] as [string, RGB][])("keeps %s strong instead of letting it go pale", (_, rgb) => {
+    const photo = image(800, 480, () => rgb);
+    const bytes = prepareCrop(photo, whole(photo), "landscape");
+    let white = 0;
+    for (const byte of bytes) white += Number(byte >> 4 === 0x0) + Number((byte & 0x0f) === 0x0);
+    expect(white / (800 * 480)).toBeLessThan(0.05);
+  });
+
   // Worked by hand: (128 / 255) ** gamma. At 2.2 that is the grey's share of
   // white's light, at 1 its share of white's sRGB number.
   it.each([
@@ -125,6 +139,19 @@ describe("prepareCrop", () => {
     let white = 0;
     for (const byte of bytes) white += Number(byte >> 4 === 0x0) + Number((byte & 0x0f) === 0x0);
     expect(white / (800 * 480)).toBeCloseTo(share, 2);
+  });
+
+  it("shrinks fine detail to the brightness it has on the panel", () => {
+    // Half black, half white: half the dots must be white, as the stripes are.
+    const photo = image(1600, 960, (x) => (x % 2 === 0 ? BLACK : WHITE));
+    const palette = [
+      { rgb: WHITE, code: 0x0 },
+      { rgb: BLACK, code: 0xf },
+    ];
+    const bytes = prepareCrop(photo, whole(photo), "landscape", { palette });
+    let white = 0;
+    for (const byte of bytes) white += Number(byte >> 4 === 0x0) + Number((byte & 0x0f) === 0x0);
+    expect(white / (800 * 480)).toBeCloseTo(0.5, 2);
   });
 
   it("draws with the palette it is given", () => {

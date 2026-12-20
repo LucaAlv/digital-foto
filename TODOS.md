@@ -2,7 +2,7 @@
 
 Rough order. Each todo gets planned in detail when it is picked up. Firmware logic is written test-first and runs as native tests without hardware. See [PRODUCT.md](PRODUCT.md) for the design.
 
-✅ = built and merged. Numbers stay fixed, since the code and other todos refer to them, so later additions (19–21) sit out of order.
+✅ = built and merged. Numbers stay fixed, since the code and other todos refer to them, so later additions (19–22) sit out of order.
 
 ## Phase 1: Foundation
 
@@ -37,6 +37,8 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 20. **Check the Upload Page on a real phone** (from 9). The hand checks at the end of [backend/README.md](backend/README.md): a sideways Photo, a HEIC, a 48 MP Photo, pinching a Crop box, and the page saved to the home screen.
 
 21. ✅ **Tune the palette on the panel** (from 8). Compare prepared Crops on the real panel with their previews and adjust the palette colours in `backend/public/js/prepare.js`. The values and how they were chosen are in [SPECS.md](SPECS.md). *Photos already sent keep their old dithering, so do this before the family starts sending.*
+
+22. **Look at the tuned palette on the panel once more** (from 21). After the mixing gamma was chosen by eye, the dithering changed (`clamp` in `backend/public/js/prepare.js`): dark greys no longer turn green, and vivid pinks no longer turn pale. Make the charts again with `tools/palette_chart/`, with a Photo that has dark areas, and check that 1.9 is still the best column. Also judge vivid turquoise (0, 200, 220), which comes out as plain blue, where the old dithering mixed in some green: a better match would need the colour moved into the inks' range before dithering. *Photos already sent keep their dithering, so do this before the family starts sending.*
 
 ## Phase 4: Frame on real hardware
 
