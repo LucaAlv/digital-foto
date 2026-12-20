@@ -179,6 +179,7 @@ describe("Settings", () => {
     it.each([
       ["a wrong password", "Bearer wrong"],
       ["the Frame's key", "Bearer test-frame-key"],
+      ["the other Frame's key", "Bearer other-frame-key"],
       ["no authorization", ""],
     ])("refuse %s on both routes, and change nothing", async (_name, authorization) => {
       await put(changed);

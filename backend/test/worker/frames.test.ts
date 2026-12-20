@@ -1,5 +1,6 @@
-import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { createScheduledController, env, SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import worker from "../../src/index";
 
 // Two Frames in FRAMES (vitest.config.ts). With one Frame's password or key,
 // nothing of the other's may be reached.
@@ -165,5 +166,127 @@ describe("A Photo sent to both Frames with the same upload key", () => {
     expect(await firstByte(await family(SUED, "GET", "/api/photos/1/landscape"))).toBe(0x11);
     expect(await album(SUED)).toMatchObject({ photos: [], trash: [{ id: 1, from: "First" }] });
     expect(await album(NORD)).toMatchObject({ photos: [{ id: 1, from: "Again" }], trash: [] });
+  });
+});
+
+describe.each([NORD, SUED])("A Frame's key and its family password ($id)", (frame) => {
+  const familyRoutes = [
+    ["POST", "/api/photos"],
+    ["GET", "/api/photos"],
+    ["GET", "/api/photos/1/landscape"],
+    ["DELETE", "/api/photos/1"],
+    ["POST", "/api/photos/1/restore"],
+    ["GET", "/api/frame-status"],
+    ["GET", "/api/settings"],
+    ["PUT", "/api/settings"],
+  ];
+  const frameRoutes = [
+    ["POST", "/api/frame/check-in"],
+    ["GET", "/api/frame/photos/1/landscape"],
+    ["GET", "/api/frame/firmware"],
+    ["GET", `/api/frame/firmware/${"a1".repeat(32)}`],
+  ];
+  const withToken = (token: string, method: string, path: string) =>
+    SELF.fetch(BASE + path, { method, headers: { authorization: `Bearer ${token}` } });
+
+  it("the key opens no family route, and the password no route of the Frame", async () => {
+    await send(frame, { fill: 0x11 });
+    for (const [method, path] of familyRoutes) expect((await withToken(frame.key, method, path)).status).toBe(401);
+    for (const [method, path] of frameRoutes) expect((await withToken(frame.password, method, path)).status).toBe(401);
+    expect((await checkIn(frame)).photos).toHaveLength(1);
+  });
+
+  it("the key reaches the firmware, which is the same for every Frame", async () => {
+    const version = "a1".repeat(32);
+    await env.PHOTOS.put(`firmware/${version}.bin`, new Uint8Array([0xe9, 1]));
+    await env.PHOTOS.put("firmware/current.json", JSON.stringify({ version, size: 2 }));
+
+    expect(await (await frameRequest(frame, "GET", "/api/frame/firmware")).json()).toEqual({ version, size: 2 });
+    const res = await frameRequest(frame, "GET", `/api/frame/firmware/${version}`);
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([0xe9, 1]);
+  });
+});
+
+describe("A preview", () => {
+  it("is kept by the phone apart for each password, since every Frame has a Photo 1", async () => {
+    await send(NORD, { fill: 0x11 });
+    const res = await family(NORD, "GET", "/api/photos/1/landscape");
+    expect(res.headers.get("vary")?.toLowerCase()).toBe("authorization");
+  });
+});
+
+// The same two Frames, written out, so one thing at a time can be broken.
+const nord = { id: "nord", name: "Oma & Opa Nord", key: "test-frame-key", password: "test-family-password" };
+const sued = { id: "sued", name: "Oma & Opa Süd", key: "other-frame-key", password: "other-family-password" };
+const unusable: [string, string | undefined][] = [
+  ["not set", undefined],
+  ["empty", ""],
+  ["not JSON", "[{ nope"],
+  ["an object, not a list", JSON.stringify(nord)],
+  ["an empty list", "[]"],
+  ["a list with something that isn't a Frame", JSON.stringify([nord, "sued"])],
+  ["an id with a slash", JSON.stringify([nord, { ...sued, id: "a/b" }])],
+  ["an empty id", JSON.stringify([nord, { ...sued, id: "" }])],
+  ["an id in capitals", JSON.stringify([nord, { ...sued, id: "Sued" }])],
+  ["a shared id", JSON.stringify([nord, { ...sued, id: "nord" }])],
+  ["two equal keys", JSON.stringify([nord, { ...sued, key: nord.key }])],
+  ["two equal passwords", JSON.stringify([nord, { ...sued, password: nord.password }])],
+  ["a key equal to another Frame's password", JSON.stringify([nord, { ...sued, key: nord.password }])],
+  [
+    "a key equal to another Frame's password as it is sent",
+    JSON.stringify([{ ...nord, password: "Grüße" }, { ...sued, key: "Gr%C3%BC%C3%9Fe" }]),
+  ],
+  ["a key equal to its own Frame's password", JSON.stringify([nord, { ...sued, key: sued.password }])],
+  ["a password that can't be sent", JSON.stringify([nord, { ...sued, password: "\ud800" }])],
+  ["a key with a space", JSON.stringify([nord, { ...sued, key: "other frame key" }])],
+  ["a key that isn't ASCII", JSON.stringify([nord, { ...sued, key: "other-frame-kéy" }])],
+  ["a password that isn't text", JSON.stringify([nord, { ...sued, password: {} }])],
+  ["an empty password", JSON.stringify([nord, { ...sued, password: "" }])],
+  ["a key that isn't text", JSON.stringify([nord, { ...sued, key: 123 }])],
+  ["an id that isn't text", JSON.stringify([nord, { ...sued, id: 7 }])],
+  ["no name", JSON.stringify([nord, { ...sued, name: undefined }])],
+  ["a name that is only spaces", JSON.stringify([nord, { ...sued, name: "  " }])],
+  ["a name over 40 characters", JSON.stringify([nord, { ...sued, name: "x".repeat(41) }])],
+];
+
+describe.each(unusable)("With FRAMES %s", (_name, FRAMES) => {
+  const withFrames = { ...env, FRAMES } as Env;
+  const request = (path: string, token: string, method = "GET", ip = "203.0.113.9") =>
+    new Request(BASE + path, { method, headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": ip } });
+
+  it("lets nobody in, with 503 rather than 401, so no phone forgets its password", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const req of [
+      request("/api/photos", nord.password),
+      request("/api/settings", nord.password),
+      request("/api/frame-status", sued.password),
+      request("/api/frame/check-in", nord.key, "POST"),
+      request("/api/frame/firmware", sued.key),
+    ]) {
+      expect((await worker.fetch(req as any, withFrames)).status).toBe(503);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("deletes nothing in the clean-up, and says it failed", async () => {
+    await env.PHOTOS.put("frames/nord/uploads/old-upload-key", "1");
+    const muchLater = createScheduledController({ scheduledTime: new Date(Date.now() + 1000 * 24 * 60 * 60 * 1000) });
+    await expect(worker.scheduled(muchLater, withFrames)).rejects.toThrow("FRAMES");
+    expect((await env.PHOTOS.list()).objects.map((obj) => obj.key)).toEqual(["frames/nord/uploads/old-upload-key"]);
+  });
+});
+
+describe("An unusable FRAMES", () => {
+  it("doesn't count against the limit on tries", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = { ...env, FRAMES: "[]" } as Env;
+    const req = () =>
+      new Request(`${BASE}/api/frame-status`, {
+        headers: { authorization: `Bearer ${nord.password}`, "cf-connecting-ip": "203.0.113.10" },
+      });
+    // Up to 200 tries fit in the limiter's minute (frame-api.test.ts).
+    for (let i = 0; i < 201; i++) expect((await worker.fetch(req() as any, broken)).status).toBe(503);
+    vi.restoreAllMocks();
+    expect((await worker.fetch(req() as any, env as Env)).status).toBe(200);
   });
 });

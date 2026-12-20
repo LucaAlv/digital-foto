@@ -166,7 +166,7 @@ describe("Deleting a Photo", () => {
 describe("Managing Photos without the family password", () => {
   it("is refused, and changes nothing", async () => {
     const id = await send();
-    for (const authorization of ["Bearer wrong", "Bearer test-frame-key"]) {
+    for (const authorization of ["Bearer wrong", "Bearer test-frame-key", "Bearer other-frame-key"]) {
       for (const [method, path] of [
         ["GET", "/api/photos"],
         ["GET", `/api/photos/${id}/landscape`],
