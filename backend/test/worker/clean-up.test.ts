@@ -47,7 +47,7 @@ describe("The daily clean-up", () => {
     await cleanUpAfter(31);
     expect((await family("POST", `/api/photos/${id}/restore`)).status).toBe(404);
     // Only the counter is left: ids are never handed out twice.
-    expect(await storedKeys()).toEqual(["next-photo-id"]);
+    expect(await storedKeys()).toEqual(["frames/nord/next-photo-id"]);
   });
 
   it("never touches a Photo that wasn't deleted", async () => {
@@ -60,8 +60,8 @@ describe("The daily clean-up", () => {
 
   it("removes the Crops of an upload that failed partway, once it can't still be running", async () => {
     // Only R2 failing halfway leaves this behind, so it is put there directly.
-    await env.PHOTOS.put("photos/0000000007/landscape", "Crop");
-    await env.PHOTOS.put("photos/0000000007/portrait", "Crop");
+    await env.PHOTOS.put("frames/nord/photos/0000000007/landscape", "Crop");
+    await env.PHOTOS.put("frames/nord/photos/0000000007/portrait", "Crop");
 
     await cleanUpAfter(0);
     expect(await storedKeys()).toHaveLength(2);
@@ -81,14 +81,14 @@ describe("The daily clean-up", () => {
   });
 
   it("keeps the Crops of a Photo stored before Crops had names of their own", async () => {
-    for (const part of ["landscape", "portrait", "original"]) await env.PHOTOS.put(`photos/0000000007/${part}`, part);
+    for (const part of ["landscape", "portrait", "original"]) await env.PHOTOS.put(`frames/nord/photos/0000000007/${part}`, part);
     await cleanUpAfter(2);
     expect(await (await family("GET", "/api/photos/7/landscape")).text()).toBe("landscape");
     expect(await (await family("GET", "/api/photos/7/portrait")).text()).toBe("portrait");
   });
 
   it("gets through more than R2 deletes in one go", async () => {
-    await Promise.all(Array.from({ length: 1001 }, (_, i) => env.PHOTOS.put(`uploads/old-upload-key-${i}`, "1")));
+    await Promise.all(Array.from({ length: 1001 }, (_, i) => env.PHOTOS.put(`frames/nord/uploads/old-upload-key-${i}`, "1")));
     await cleanUpAfter(31);
     expect(await storedKeys()).toEqual([]);
   });

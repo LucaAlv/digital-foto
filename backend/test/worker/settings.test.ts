@@ -52,7 +52,7 @@ describe("Settings", () => {
   it("keep only the known fields", async () => {
     expect((await put({ ...changed, extra: 1, quietHours: { ...changed.quietHours, more: true } })).status).toBe(204);
     expect(await (await getSettings()).json()).toEqual(changed);
-    expect((await env.PHOTOS.get("settings.json").then((o) => o!.json())) as unknown).toEqual(changed);
+    expect((await env.PHOTOS.get("frames/nord/settings.json").then((o) => o!.json())) as unknown).toEqual(changed);
   });
 
   it.each([
@@ -133,7 +133,7 @@ describe("Settings", () => {
   describe("that are damaged in storage", () => {
     it("give the defaults when it isn't JSON", async () => {
       await put(changed);
-      await env.PHOTOS.put("settings.json", "{ not json");
+      await env.PHOTOS.put("frames/nord/settings.json", "{ not json");
 
       expect(await (await getSettings()).json()).toEqual(defaults);
       expect((await scheduleOnTheFrame()).mains).toEqual({ checkEveryMinutes: 15, slideshowEveryMinutes: 180 });
@@ -142,7 +142,7 @@ describe("Settings", () => {
 
     it("give the defaults when one value is bad, rather than a mix", async () => {
       await put(changed);
-      await env.PHOTOS.put("settings.json", JSON.stringify({ ...changed, checkEveryMinutes: 0 }));
+      await env.PHOTOS.put("frames/nord/settings.json", JSON.stringify({ ...changed, checkEveryMinutes: 0 }));
 
       expect(await (await getSettings()).json()).toEqual(defaults);
       expect(await scheduleOnTheFrame()).toMatchObject({
@@ -162,7 +162,7 @@ describe("Settings", () => {
     await put(changed);
     const broken = new Proxy(env.PHOTOS, {
       get: (bucket, name) => async (...args: unknown[]) => {
-        if (name === "get" && args[0] === "settings.json") return getStored();
+        if (name === "get" && args[0] === "frames/nord/settings.json") return getStored();
         return (bucket as any)[name](...args);
       },
     });
