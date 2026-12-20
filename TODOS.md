@@ -69,6 +69,13 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
     - ✅ Test above all that nothing crosses over: with one Frame's password or key, no request can list, load, delete or restore another Frame's Photos, or change its Settings.
     - Update PRODUCT.md, GLOSSARY.md (Frame, Family Member, the family password), `docs/api.md` and `backend/README.md`, and record the decision as ADR 0004. *`docs/api.md`, `backend/README.md` and ADR 0004 are done; PRODUCT.md and GLOSSARY.md follow with the page.* The alternative was a separate Worker for each family: hardly any code, but shared Photos would have to be sent twice by hand, and every deploy and firmware update repeated.
 
+    Found while landing the Worker half, for later:
+
+    - The "Upload Page" section of `backend/README.md` still describes one password in `identity.js`: update it with the page half.
+    - Todo 19 still says to set `FRAME_KEY` and `FAMILY_PASSWORD`; "First deploy" in `backend/README.md` now sets `FRAMES` instead.
+    - `hasBearer` (`backend/src/auth.ts:8`) compares the whole header when it lacks `Bearer `, so a token sent without the prefix still matches. Harmless, but not what the comment says.
+    - An unusable `FRAMES` writes one log line per request; fine for a typo noticed at once, noisy if it stays.
+
 ## Phase 4: Frame on real hardware
 
 11. ✅ **Drawing a Photo.** Draw a ready-to-draw Crop plus the Caption Strip (name, Caption, notices) in both Orientations. *First visible end-to-end result.*

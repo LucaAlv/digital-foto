@@ -189,10 +189,12 @@ describe.each([NORD, SUED])("A Frame's key and its family password ($id)", (fram
   const withToken = (token: string, method: string, path: string) =>
     SELF.fetch(BASE + path, { method, headers: { authorization: `Bearer ${token}` } });
 
-  it("the key opens no family route, and the password no route of the Frame", async () => {
+  it("no key opens one of its family routes, and no password one of its Frame's routes", async () => {
     await send(frame, { fill: 0x11 });
-    for (const [method, path] of familyRoutes) expect((await withToken(frame.key, method, path)).status).toBe(401);
-    for (const [method, path] of frameRoutes) expect((await withToken(frame.password, method, path)).status).toBe(401);
+    for (const { key, password } of [NORD, SUED]) {
+      for (const [method, path] of familyRoutes) expect((await withToken(key, method, path)).status).toBe(401);
+      for (const [method, path] of frameRoutes) expect((await withToken(password, method, path)).status).toBe(401);
+    }
     expect((await checkIn(frame)).photos).toHaveLength(1);
   });
 
