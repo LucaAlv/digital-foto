@@ -1,8 +1,10 @@
 """python3 -m unittest discover tools"""
 import csv
 import io
+import pathlib
 import unittest
-from flash_settings import nvs_csv, read_settings
+from flash_settings import nvs_csv, read_settings, settings_path
+from upload_data import ROOT
 
 GOOD = """
 [frame]
@@ -54,6 +56,18 @@ class FlashSettings(unittest.TestCase):
                         "https://foto.example/api", "http://192.168.1.20:port"]:
             with self.subTest(address), self.assertRaisesRegex(ValueError, "server"):
                 read_settings(GOOD.replace("https://foto.example.workers.dev", address))
+
+
+class SettingsPath(unittest.TestCase):
+    def test_without_an_argument_it_is_settings_ini(self):
+        self.assertEqual(settings_path([]), ROOT / "settings.ini")
+
+    def test_each_frame_can_have_a_file_of_its_own(self):
+        self.assertEqual(settings_path(["settings-sued.ini"]), pathlib.Path("settings-sued.ini"))
+
+    def test_more_than_one_file_is_refused(self):
+        with self.assertRaises(SystemExit):
+            settings_path(["settings-nord.ini", "settings-sued.ini"])
 
 
 if __name__ == "__main__":

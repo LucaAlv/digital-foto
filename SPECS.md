@@ -78,7 +78,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
 - **The USB port disappears in deep sleep**, and the Frame sleeps nearly all the time. A reset doesn't keep it awake for long either: often it only checks in. So before anything that writes to the flash, hold B (BOOT) on the XIAO, press and release R, then let go of B; press R afterwards to start the Frame. The serial monitor has to reconnect after each wake-up, and while it is open no upload can use the port.
 
-- **Settings:** the Wi-Fi, the server's address and the Frame's secret key are not in the firmware. Copy `settings.example.ini` to `settings.ini` (git ignores it), fill it in and run `python3 tools/flash_settings.py`, which replaces only the `nvs` partition (namespace `frame`). Needs [uv](https://docs.astral.sh/uv/). For `wrangler dev` the address can be `http://` and the laptop's. Without settings the Frame behaves as if it were offline.
+- **Settings:** the Wi-Fi, the server's address and the Frame's secret key are not in the firmware. Copy `settings.example.ini` to `settings.ini` (git ignores it), fill it in and run `python3 tools/flash_settings.py`, or keep one file per Frame, such as `settings-nord.ini`, and pass it: `python3 tools/flash_settings.py settings-nord.ini`. It replaces only the `nvs` partition (namespace `frame`). Needs [uv](https://docs.astral.sh/uv/). For `wrangler dev` the address can be `http://` and the laptop's. Without settings the Frame behaves as if it were offline.
 
 - **Flash layout** (`partitions.csv`): `nvs` holds the settings, `app0` and `app1` one firmware each, `spiffs` a LittleFS with everything the Frame keeps. A blank LittleFS partition is formatted at the first start.
 

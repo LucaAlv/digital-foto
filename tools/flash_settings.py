@@ -1,9 +1,10 @@
 """Writes the Wi-Fi, the server and the secret key to the Frame's flash:
-python3 tools/flash_settings.py
+python3 tools/flash_settings.py [settings file]
 
-It reads settings.ini (copy settings.example.ini) and replaces only the nvs
-partition, so the firmware, the Local Stock and the Frame's state stay. The
-settings are never part of a firmware image.
+It reads settings.ini (copy settings.example.ini), or the file given, such as
+settings-nord.ini when each Frame has one of its own; git ignores them all. It
+replaces only the nvs partition, so the firmware, the Local Stock and the
+Frame's state stay. The settings are never part of a firmware image.
 
 Needs uv (https://docs.astral.sh/uv/) for Espressif's generator. Close the
 Serial Monitor first: it blocks the port. If the Frame is asleep, its port is
@@ -46,6 +47,13 @@ def read_settings(text):
     return settings
 
 
+def settings_path(args):
+    """The settings file named on the command line, or settings.ini."""
+    if len(args) > 1:
+        sys.exit("Usage: python3 tools/flash_settings.py [settings file]")
+    return pathlib.Path(args[0]) if args else ROOT / "settings.ini"
+
+
 def nvs_csv(settings):
     """The input of Espressif's NVS partition generator."""
     out = io.StringIO()
@@ -58,12 +66,13 @@ def nvs_csv(settings):
 
 
 def main():
+    path = settings_path(sys.argv[1:])
     try:
-        settings = read_settings((ROOT / "settings.ini").read_text(encoding="utf-8"))
+        settings = read_settings(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        sys.exit("There is no settings.ini; copy settings.example.ini and fill it in")
+        sys.exit(f"There is no {path}; copy settings.example.ini and fill it in")
     except (ValueError, configparser.Error) as error:
-        sys.exit(f"settings.ini: {error}")
+        sys.exit(f"{path}: {error}")
     offset, size = partition((ROOT / "partitions.csv").read_text(), "nvs")
 
     with tempfile.TemporaryDirectory() as folder:  # holds secrets, deleted at the end
