@@ -6,6 +6,7 @@
 #include "canvas.h"
 #include "check_in.h"
 #include "firmware_update.h"
+#include "setup_mode.h"
 #include "wake_up.h"
 
 // Wi-Fi and the server (docs/api.md). From checkIn() to disconnect() it takes
@@ -29,6 +30,22 @@ using Take = std::function<bool(const std::uint8_t*, std::size_t)>;
 // Hands over that firmware piece by piece. True if all of it arrived.
 bool fetchFirmware(const std::string& version, const Take& take);
 
+// Leaves the Wi-Fi, and switches it off unless the hotspot is on.
 void disconnect();
+
+// Whether the last connection got into the Wi-Fi, whatever the server then said.
+// Forgets it, so that it counts once.
+setup_mode::WifiOutcome takeWifiOutcome();
+
+// For Setup Mode, beside the hotspot. Until disconnect(), like above.
+// Only joins the stored network, to see whether it is back.
+void joinOnly();
+// Joins this network, for 15 s at most, and stays in it if that worked.
+setup_mode::TryResult tryWifi(const setup_mode::Details& details);
+// Checks in over the network tryWifi() joined, with the hotspot off by now. Never
+// goes back to the stored network, which would prove nothing. True if the server
+// gave a good reply.
+bool checkInOver(const setup_mode::Details& details, std::optional<PhotoId> showing,
+                 const std::string& firmware);
 
 }  // namespace network

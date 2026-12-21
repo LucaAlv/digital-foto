@@ -4,6 +4,8 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include <WiFi.h>
+#include <atomic>
+#include <utility>
 #include "crop_format.h"
 #include "settings.h"
 
@@ -13,6 +15,8 @@ extern const std::uint8_t kRootCertsEnd[] asm("_binary_x509_crt_bundle_end");
 
 namespace network {
 
+using setup_mode::TryResult;
+using setup_mode::WifiOutcome;
 using wake_up::Download;
 
 namespace {
@@ -26,6 +30,7 @@ constexpr std::uint32_t kFirmwareMs = 5 * 60 * 1000;
 std::optional<settings::Settings> current;
 std::uint32_t startedAt = 0;
 std::uint32_t allowedMs = 0;
+WifiOutcome wifiOutcome = WifiOutcome::NotTried;
 // One connection for all requests; HTTPClient keeps it open between them.
 NetworkClient plain;
 NetworkClientSecure encrypted;
@@ -54,18 +59,52 @@ private:
     Take take_;
 };
 
-bool connectWifi() {
-    // Still connected from the last request. The status alone can be out of date
-    // just after disconnect().
-    if (WiFi.getMode() == WIFI_STA && WiFi.status() == WL_CONNECTED) return true;
-    WiFi.persistent(false);  // the settings stay where flash_settings.py put them
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(current->wifiName.c_str(), current->wifiPassword.c_str());
+bool isHotspotOn() { return (WiFi.getMode() & WIFI_MODE_AP) != 0; }
+
+// Whether still connected from the last request. The status alone can be out of
+// date just after disconnect() switched the Wi-Fi off.
+bool isJoined() {
+    return (WiFi.getMode() & WIFI_MODE_STA) != 0 && WiFi.status() == WL_CONNECTED;
+}
+
+// Why the Wi-Fi last turned the Frame away. Written by the Wi-Fi's own task.
+std::atomic<std::uint8_t> firstReason{0};  // the first that says something
+std::atomic<bool> turnedAway{false};
+
+void onTurnedAway(WiFiEvent_t, WiFiEventInfo_t info) {
+    const std::uint8_t reason = info.wifi_sta_disconnected.reason;
+    if (reason == WIFI_REASON_ASSOC_LEAVE) return;  // the Frame left by itself
+    Serial.printf("The Wi-Fi turned the Frame away: %u\n", reason);
+    if (firstReason == 0 && setup_mode::tryResultFor(reason) != TryResult::Failed) {
+        firstReason = reason;
+    }
+    turnedAway = true;
+}
+
+bool join(const std::string& name, const std::string& password) {
+    static const auto listener =
+        WiFi.onEvent(onTurnedAway, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    (void)listener;
+    firstReason = 0;
+    WiFi.persistent(false);  // the settings stay where they are
+    WiFi.mode(isHotspotOn() ? WIFI_AP_STA : WIFI_STA);
+    turnedAway = false;
+    WiFi.begin(name.c_str(), password.c_str());
     while (WiFi.status() != WL_CONNECTED) {
         if (millis() - startedAt >= kWifiMs) return false;
         delay(50);
+        // Beside the hotspot the core doesn't try again by itself.
+        if (turnedAway.exchange(false) && !WiFi.getAutoReconnect()) {
+            delay(500);
+            if (!WiFi.STA.connected()) WiFi.reconnect();
+        }
     }
     return true;
+}
+
+bool connectWifi() {
+    if (isJoined()) return true;
+    return join(current->wifiName, current->wifiPassword);
 }
 
 void startRequest(const std::string& path) {
@@ -79,22 +118,29 @@ void startRequest(const std::string& path) {
     http.addHeader("Authorization", ("Bearer " + current->frameKey).c_str());
 }
 
+void prepareRequests() {
+    encrypted.setHandshakeTimeout(kHandshakeSeconds);
+    http.setConnectTimeout(kConnectMs);
+    http.setTimeout(kAnswerMs);
+}
+
 // Everything until disconnect() has to fit in this time.
 bool connect(std::uint32_t ms) {
     startedAt = millis();
     allowedMs = ms;
+    wifiOutcome = WifiOutcome::NotTried;
     current = settings::load();
     if (!current) {
         Serial.println("No settings; run `python3 tools/flash_settings.py`. Staying offline");
         return false;
     }
-    if (!connectWifi()) {
+    const bool joined = connectWifi();
+    wifiOutcome = joined ? WifiOutcome::Joined : WifiOutcome::NotJoined;
+    if (!joined) {
         Serial.println("No Wi-Fi");
         return false;
     }
-    encrypted.setHandshakeTimeout(kHandshakeSeconds);
-    http.setConnectTimeout(kConnectMs);
-    http.setTimeout(kAnswerMs);
+    prepareRequests();
     return true;
 }
 
@@ -109,11 +155,9 @@ std::optional<std::string> receiveText() {
     http.end();
     return received >= 0 ? std::optional(text) : std::nullopt;
 }
-}  // namespace
 
-std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing, const std::string& firmware) {
-    if (!connect(kCheckInMs)) return std::nullopt;
-
+std::optional<check_in::Reply> requestCheckIn(std::optional<PhotoId> showing,
+                                              const std::string& firmware) {
     startRequest("/api/frame/check-in");
     http.addHeader("Content-Type", "application/json");
     // Todo 14 tells mains from battery.
@@ -134,6 +178,12 @@ std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing, const std
     Serial.printf("Checked in after %lu ms; the server has %u Photos\n", millis() - startedAt,
                   static_cast<unsigned>(reply->photos.size()));
     return reply;
+}
+}  // namespace
+
+std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing, const std::string& firmware) {
+    if (!connect(kCheckInMs)) return std::nullopt;
+    return requestCheckIn(showing, firmware);
 }
 
 Download fetchCrop(PhotoId photo, canvas::Orientation orientation, File& file) {
@@ -204,8 +254,40 @@ void disconnect() {
     http.end();
     plain.stop();
     encrypted.stop();
+    if (isHotspotOn()) {
+        // Waits for the end of the connection: isJoined() would still see it.
+        WiFi.disconnect(/*wifioff=*/false, /*eraseap=*/true, /*timeoutLength=*/1000);
+        return;
+    }
     WiFi.disconnect(/*wifioff=*/true);
     WiFi.mode(WIFI_OFF);
+}
+
+WifiOutcome takeWifiOutcome() { return std::exchange(wifiOutcome, WifiOutcome::NotTried); }
+
+void joinOnly() { connect(kCheckInMs); }
+
+TryResult tryWifi(const setup_mode::Details& details) {
+    startedAt = millis();
+    disconnect();  // from whatever it may still be connected to
+    if (join(details.name, details.password)) return TryResult::Joined;
+    const TryResult result = setup_mode::tryResultFor(firstReason);
+    disconnect();
+    return result;
+}
+
+bool checkInOver(const setup_mode::Details& details, std::optional<PhotoId> showing,
+                 const std::string& firmware) {
+    startedAt = millis();
+    allowedMs = kCheckInMs;
+    current = settings::load();
+    if (!current) return false;
+    if (!isJoined() || details.name != WiFi.SSID().c_str()) {
+        Serial.println("The new Wi-Fi is gone again");
+        return false;
+    }
+    prepareRequests();
+    return requestCheckIn(showing, firmware).has_value();
 }
 
 }  // namespace network

@@ -44,7 +44,7 @@ public:
             if (!record_.active) break;
             wake = serve();
         }
-        return secondsToSleep();
+        return secondsUntilPass();
     }
 
 private:
@@ -78,15 +78,15 @@ private:
 
     // Until the next pass, which gets what this returns.
     Wake serve() {
-        const std::int64_t passAt = hardware_.secondsNow() + passSeconds_;
-        auto endsAt = sessionEnd();
+        const std::int64_t passAt = hardware_.secondsNow() + secondsUntilPass();
         hardware_.startServing();
         while (true) {
             const std::int64_t now = hardware_.secondsNow();
-            if (now >= passAt || (endsAt && now >= *endsAt)) return {};
+            if (now >= passAt) return {};
             hardware_.feedWatchdog();
             if (!hotspotUp_ && (!hotspotTriedAt_ || now - *hotspotTriedAt_ >= kRetryHotspotSeconds)) {
-                startHotspot();
+                hotspotTriedAt_ = now;
+                hotspotUp_ = hardware_.startHotspot(record_.password);
             }
             if (const auto pressed = hardware_.pollKey()) {
                 const wake_up::KeyPress key{pressed->button, pressed->press};
@@ -100,7 +100,6 @@ private:
                     wake.checkNow = true;
                     return wake;
                 }
-                endsAt = sessionEnd();
             }
         }
     }
@@ -136,8 +135,7 @@ private:
         hardware_.setStatus({proof == Proof::NoServer ? Status::Kind::NoServer
                                                       : Status::Kind::NotSaved,
                              details.name, ""});
-        startHotspot();
-        return false;
+        return false;  // and serve() opens the hotspot again
     }
 
     // Nothing may talk to the server while the hotspot is on, so it goes off as
@@ -153,25 +151,15 @@ private:
         }
     }
 
-    void startHotspot() {
-        hotspotTriedAt_ = hardware_.secondsNow();
-        hotspotUp_ = hardware_.startHotspot(record_.password);
-    }
-
     void stopHotspot() {
         if (hotspotUp_) hardware_.stopHotspot();
         hotspotUp_ = false;
         hotspotTriedAt_.reset();
     }
 
-    std::optional<std::int64_t> sessionEnd() const {
-        const std::int64_t now = hardware_.secondsNow();
-        const auto left = setup_mode::secondsUntilEnd(record_, now);
-        return left ? std::optional(now + *left) : std::nullopt;
-    }
-
-    std::int64_t secondsToSleep() const {
-        // An update can't run in Setup Mode, so being due mustn't wake the Frame.
+    // Until something is due, which may be the end of the session. In Setup Mode
+    // an update can't run, so being due mustn't wake the Frame.
+    std::int64_t secondsUntilPass() const {
         const std::int64_t other =
             record_.active ? setup_mode::secondsUntilEnd(record_, hardware_.secondsNow())
                                  .value_or(passSeconds_)
