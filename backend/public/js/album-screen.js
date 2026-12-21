@@ -1,7 +1,17 @@
 // The "All Photos" screen with its trash, and the Frame Status line there and
 // on the batch screen. The logic is in album.js; this wires it to the page.
 
-import { deletePhoto, frameStatusLine, loadAlbum, loadCrop, previewLoader, restorePhoto, trashLine } from "./album.js";
+import {
+  changeLabel,
+  deletePhoto,
+  frameStatusLine,
+  loadAlbum,
+  loadCrop,
+  previewLoader,
+  restorePhoto,
+  sentOn,
+  trashLine,
+} from "./album.js";
 import { $, cloneCard } from "./dom.js";
 import { previewCrop } from "./prepare.js";
 
@@ -56,7 +66,7 @@ export function setUpAlbum({ password, onWrongPassword }) {
       album = answer;
       problem = "";
     } else if (answer.status === "failed") {
-      problem = `Can't load the Photos: ${answer.reason}`;
+      problem = `Fotos können nicht geladen werden: ${answer.reason}. Geh zurück und öffne „Alle Fotos“ noch mal.`;
     } else if (!screen.hidden) {
       // On the batch screen it can wait: "Send all" asks again by itself.
       return onWrongPassword();
@@ -68,8 +78,8 @@ export function setUpAlbum({ password, onWrongPassword }) {
     for (const line of document.querySelectorAll(".frame-status")) {
       line.textContent = album ? frameStatusLine(album.frame, album, now()) : "";
     }
-    $("h1", screen).textContent = inTrash ? "Recently deleted" : "All Photos";
-    toggle.textContent = inTrash ? "All Photos" : `Recently deleted${album?.trash.length ? ` (${album.trash.length})` : ""}`;
+    $("h1", screen).textContent = inTrash ? "Zuletzt gelöscht" : "Alle Fotos";
+    toggle.textContent = inTrash ? "Alle Fotos" : `Zuletzt gelöscht${album?.trash.length ? ` (${album.trash.length})` : ""}`;
 
     /** @type {(Photo | TrashedPhoto)[]} */
     const photos = (inTrash ? album?.trash : album?.photos) ?? [];
@@ -77,21 +87,21 @@ export function setUpAlbum({ password, onWrongPassword }) {
     list.replaceChildren(...shown.map(cardFor));
     more.hidden = photos.length <= limit;
 
-    const empty = inTrash ? "Nothing was deleted in the last 30 days." : "No Photos yet.";
-    $(".album-note", screen).textContent = problem || (!album ? "Loading…" : photos.length ? "" : empty);
+    const empty = inTrash ? "In den letzten 30 Tagen wurde nichts gelöscht." : "Noch keine Fotos.";
+    $(".album-note", screen).textContent = problem || (!album ? "Wird geladen…" : photos.length ? "" : empty);
     $(".album-note", screen).classList.toggle("problem", problem !== "");
   }
 
   /** @param {Photo | TrashedPhoto} photo */
   function cardFor(photo) {
     const card = cards.get(photo.id) ?? newCard(photo.id);
-    const sent = new Date(photo.sent * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const sent = sentOn(photo.sent);
     $(".album-caption", card).textContent = photo.caption;
     $(".album-details", card).textContent = "deleted" in photo ? `${photo.from} · ${trashLine(photo, now())}` : `${photo.from} · ${sent}`;
-    $("canvas", card).setAttribute("aria-label", photo.caption || `Photo from ${photo.from}`);
+    $("canvas", card).setAttribute("aria-label", photo.caption || `Foto von ${photo.from}`);
     const button = $(".change", card);
-    button.textContent = inTrash ? "Restore" : "Delete";
-    button.setAttribute("aria-label", `${button.textContent} ${photo.caption || `the Photo from ${photo.from}, ${sent}`}`);
+    button.textContent = inTrash ? "Wiederherstellen" : "Löschen";
+    button.setAttribute("aria-label", changeLabel(photo, sent, inTrash ? "restore" : "delete"));
     previews.show(photo);
     return card;
   }
@@ -136,12 +146,12 @@ export function setUpAlbum({ password, onWrongPassword }) {
     button.disabled = false;
     if (answer.status === "wrong password") return onWrongPassword();
     if (answer.status === "failed") {
-      return say(`Not ${restoring ? "restored" : "deleted"}: ${answer.reason}`);
+      return say(`Nicht ${restoring ? "wiederhergestellt" : "gelöscht"}: ${answer.reason}`);
     }
     say(
       restoring
-        ? "Restored. The Frame shows it again after its next check-in."
-        : "Deleted. You can restore it from Recently deleted for 30 days.",
+        ? "Wiederhergestellt. Es ist wieder unter „Alle Fotos“ und kommt wieder in die Diashow."
+        : "Gelöscht. Unter „Zuletzt gelöscht“ kannst du es 30 Tage lang wiederherstellen.",
     );
     message.focus({ preventScroll: true }); // the button that had the focus is gone
     await refresh();

@@ -62,6 +62,14 @@ h2 {
   margin: 0 0 24px;
 }
 
+/* Long German words break at a syllable. Prose only, never buttons. */
+.lead,
+.hint,
+.album-text {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+
 form {
   display: grid;
   gap: 10px;
@@ -181,6 +189,11 @@ form .primary {
 .greeting h1 {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* A long name wraps, not "Nicht du?". */
+.greeting button {
+  flex: none;
 }
 
 .pick {
@@ -317,6 +330,7 @@ form .primary {
 .summary,
 .what-next {
   margin: 0;
+  line-height: 1.35; /* German runs long, and the footer must leave the cards in view */
 }
 
 .summary {

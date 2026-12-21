@@ -34,9 +34,9 @@ async function request(method, body, password, send, timeoutMs, onOk) {
     });
     if (res.ok) return await onOk(res);
     if (res.status === 401) return { status: "wrong password" };
-    return { status: "failed", reason: await reasonFor(res) };
+    return { status: "failed", reason: reasonFor(res) };
   } catch {
-    return { status: "failed", reason: "No connection" };
+    return { status: "failed", reason: "Keine Verbindung" };
   } finally {
     clearTimeout(timer);
   }
@@ -65,16 +65,16 @@ export function saveSettings(settings, password, send = fetch, { timeoutMs = 15_
 
 /** @param {number} minutes */
 function every(minutes) {
-  if (minutes === 60) return "Every hour";
-  if (minutes % 60 === 0 && minutes < 1440) return `Every ${minutes / 60} hours`;
-  return `Every ${minutes} min`;
+  if (minutes === 60) return "Jede Stunde";
+  if (minutes % 60 === 0 && minutes < 1440) return `Alle ${minutes / 60} Stunden`;
+  return `Alle ${minutes} Min.`;
 }
 
 /** @type {Choice[]} */
 export const SLIDESHOW_CHOICES = [
-  { value: 0, label: "Paused" },
+  { value: 0, label: "Angehalten" },
   ...[30, 60, 120, 180, 360, 720].map((minutes) => ({ value: minutes, label: every(minutes) })),
-  { value: 1440, label: "Once a day" },
+  { value: 1440, label: "Einmal am Tag" },
 ];
 
 /** @type {Choice[]} */
@@ -86,7 +86,7 @@ const time = (hour, minute) => `${String(hour).padStart(2, "0")}:${minute ? "30"
 /** Half hours from 18:00 to 23:30, then midnight. @type {Choice[]} */
 export const FROM_CHOICES = [
   ...Array.from({ length: 12 }, (_, i) => time(18 + Math.floor(i / 2), (i % 2) * 30)).map((value) => ({ value, label: value })),
-  { value: "00:00", label: "00:00 (midnight)" },
+  { value: "00:00", label: "00:00 (Mitternacht)" },
 ];
 
 /** Half hours from 04:00 to 12:00. @type {Choice[]} */

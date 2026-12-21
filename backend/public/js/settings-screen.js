@@ -14,9 +14,9 @@ import {
 
 /** @typedef {import("./settings.js").Settings} Settings */
 
-const SAVED = "Saved. The Frame uses this from its next check, or once its quiet hours end.";
+const SAVED = "Gespeichert. Der Rahmen nutzt das ab seinem nächsten Abruf oder sobald seine Ruhezeit vorbei ist.";
 const PASSWORD_CHANGED =
-  "Settings not saved: the family password has changed. Type the new one, then open Settings again.";
+  "Einstellungen nicht gespeichert: Das Familienpasswort hat sich geändert. Gib das neue ein und öffne dann die Einstellungen noch mal.";
 
 /**
  * @param {{ password: () => string | null, onWrongPassword: (problem?: string) => void, onBack: () => void }} options
@@ -77,13 +77,13 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
 
   function render() {
     form.hidden = state !== "idle" && state !== "saving";
-    note.textContent = state === "loading" ? "Loading…" : state === "load-failed" ? problem : "";
+    note.textContent = state === "loading" ? "Wird geladen…" : state === "load-failed" ? problem : "";
     note.classList.toggle("problem", state === "load-failed");
     reload.hidden = state !== "load-failed";
     for (const control of /** @type {HTMLCollectionOf<HTMLButtonElement | HTMLSelectElement>} */ (form.elements)) {
       control.disabled = state === "saving";
     }
-    save.textContent = state === "saving" ? "Saving…" : "Save";
+    save.textContent = state === "saving" ? "Wird gespeichert…" : "Speichern";
     back.disabled = state === "saving";
   }
 
@@ -105,7 +105,7 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
     if (answer.status === "wrong password") return onWrongPassword();
     if (answer.status === "failed") {
       if (quietly) return;
-      problem = `Can't load the settings: ${answer.reason}`;
+      problem = `Einstellungen können nicht geladen werden: ${answer.reason}`;
       state = "load-failed";
       return render();
     }
@@ -138,7 +138,7 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
       say(SAVED);
     } else {
       stored = null; // only the reply may have been lost
-      say(`Not saved: ${answer.reason}`, true);
+      say(`Nicht gespeichert: ${answer.reason}`, true);
     }
     render();
     result.focus({ preventScroll: true }); // the button that had the focus was disabled
@@ -152,7 +152,7 @@ export function setUpSettings({ password, onWrongPassword, onBack }) {
     load();
   });
   back.addEventListener("click", () => {
-    if (changed() && !confirm("Leave without saving your changes?")) return;
+    if (changed() && !confirm("Ohne Speichern zurück? Deine Änderungen gehen verloren.")) return;
     onBack();
   });
   // A page on the home screen stays open for days, and someone else may have

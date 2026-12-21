@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Digital Foto</title>
+    <title>Digitaler Bilderrahmen</title>
     <meta name="theme-color" content="#eef0f2" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon-192.png" />
@@ -19,53 +19,53 @@
     <main>
       <!-- First open on this phone: who is sending. -->
       <section id="who" class="screen" hidden>
-        <h1>Who are you?</h1>
-        <p class="lead">Your name is shown on the Frame with every Photo you send.</p>
+        <h1>Wer bist du?</h1>
+        <p class="lead">Dein Name steht auf dem Rahmen bei jedem Foto, das du sendest.</p>
         <form>
-          <label for="who-name">Your name</label>
+          <label for="who-name">Dein Name</label>
           <input id="who-name" name="name" maxlength="40" autocomplete="nickname" autocapitalize="words" enterkeyhint="next" required />
           <p class="problem" role="alert" hidden></p>
-          <button class="primary" type="submit">Continue</button>
+          <button class="primary" type="submit">Weiter</button>
         </form>
       </section>
 
       <!-- Asked once, and again if it changes. -->
       <section id="password" class="screen" hidden>
-        <h1>Family password</h1>
-        <p class="lead">The password Luca shared with the family.</p>
+        <h1>Familienpasswort</h1>
+        <p class="lead">Das Passwort, das Luca mit der Familie geteilt hat.</p>
         <form>
           <!-- Lets the phone's password manager file the password under a name. -->
           <input class="for-password-manager" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" />
-          <label for="password-input">Password</label>
+          <label for="password-input">Passwort</label>
           <input id="password-input" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required />
           <p class="problem" role="alert" hidden></p>
-          <button class="primary" type="submit">Continue</button>
+          <button class="primary" type="submit">Weiter</button>
         </form>
       </section>
 
       <!-- Picking, checking the Crops, and sending. -->
       <section id="batch" class="screen" hidden>
         <header class="greeting">
-          <h1>Hi, <span class="name"></span></h1>
-          <button class="quiet" type="button" data-action="not-me">Not you?</button>
+          <h1>Hallo, <span class="name"></span></h1>
+          <button class="quiet" type="button" data-action="not-me">Nicht du?</button>
         </header>
         <p class="frame-status"></p>
 
         <label class="pick primary">
           <input type="file" accept="image/*" multiple />
-          <span>Choose Photos</span>
+          <span>Fotos auswählen</span>
         </label>
         <p class="problem" role="alert" hidden></p>
-        <p class="hint" data-empty>Each Photo gets a landscape and a portrait version, already in the Frame's six colours. Tap one to move or zoom it.</p>
+        <p class="hint" data-empty>Jedes Foto bekommt eine Version im Querformat und eine im Hochformat, schon in den sechs Farben des Rahmens. Tippe auf eine, um sie zu verschieben oder zu zoomen.</p>
 
         <div class="shortcuts">
-          <button class="quiet" type="button" data-action="all-photos">All Photos</button>
-          <button class="quiet" type="button" data-action="settings">Settings</button>
+          <button class="quiet" type="button" data-action="all-photos">Alle Fotos</button>
+          <button class="quiet" type="button" data-action="settings">Einstellungen</button>
         </div>
 
         <div class="shared-caption" hidden>
-          <label for="shared-caption">Caption for all <span class="optional">optional</span></label>
-          <input id="shared-caption" maxlength="100" enterkeyhint="done" placeholder="For example: Christmas at home" />
+          <label for="shared-caption">Bildtext für alle <span class="optional">optional</span></label>
+          <input id="shared-caption" maxlength="100" enterkeyhint="done" placeholder="z. B. Weihnachten zu Hause" />
         </div>
 
         <ol class="cards"></ol>
@@ -75,59 +75,59 @@
             <p class="summary"></p>
             <p class="what-next"></p>
           </div>
-          <button class="primary" type="button" data-action="send-all">Send all</button>
+          <button class="primary" type="button" data-action="send-all">Alle senden</button>
         </footer>
       </section>
 
       <!-- Everything on the Frame, and what was deleted lately. -->
       <section id="album" class="screen" hidden>
         <header class="album-bar">
-          <button class="quiet" type="button" data-action="back">Back</button>
-          <button class="quiet" type="button" data-action="toggle-trash">Recently deleted</button>
+          <button class="quiet" type="button" data-action="back">Zurück</button>
+          <button class="quiet" type="button" data-action="toggle-trash">Zuletzt gelöscht</button>
         </header>
-        <h1>All Photos</h1>
+        <h1>Alle Fotos</h1>
         <p class="frame-status"></p>
         <p class="album-note" role="status"></p>
         <ol class="album-cards"></ol>
-        <button class="quiet more" type="button" data-action="more" hidden>Show more</button>
+        <button class="quiet more" type="button" data-action="more" hidden>Mehr zeigen</button>
         <p class="album-message" role="status" tabindex="-1"></p>
       </section>
 
       <!-- How often the Frame checks and changes its Photo, and when it rests. -->
       <section id="settings" class="screen" hidden>
         <header class="album-bar">
-          <button class="quiet" type="button" data-action="back">Back</button>
+          <button class="quiet" type="button" data-action="back">Zurück</button>
         </header>
-        <h1 tabindex="-1">Settings</h1>
+        <h1 tabindex="-1">Einstellungen</h1>
         <p class="frame-status"></p>
         <p class="settings-note" role="status"></p>
-        <button class="quiet retry" type="button" data-action="reload" hidden>Try again</button>
+        <button class="quiet retry" type="button" data-action="reload" hidden>Noch mal versuchen</button>
         <form class="settings-form" hidden>
           <div class="field">
-            <label for="settings-slideshow">Slideshow</label>
+            <label for="settings-slideshow">Diashow</label>
             <select id="settings-slideshow" aria-describedby="settings-slideshow-hint"></select>
-            <p class="hint" id="settings-slideshow-hint">The Frame flickers for about 35 seconds at each change. New Photos still appear when it is paused.</p>
+            <p class="hint" id="settings-slideshow-hint">Der Rahmen flackert bei jedem Wechsel etwa 35 Sekunden lang. Neue Fotos erscheinen auch, wenn die Diashow angehalten ist.</p>
           </div>
           <div class="field">
-            <label for="settings-check">Check for New Photos</label>
+            <label for="settings-check">Neue Fotos abrufen</label>
             <select id="settings-check" aria-describedby="settings-check-hint"></select>
-            <p class="hint" id="settings-check-hint">New Photos and changes made here reach the Frame at its next check.</p>
+            <p class="hint" id="settings-check-hint">Neue Fotos und Änderungen hier kommen mit dem nächsten Abruf beim Rahmen an.</p>
           </div>
-          <p class="hint">Both apply on mains power only. On battery, the Slideshow is paused.</p>
+          <p class="hint">Beides gilt nur am Stromnetz. Mit Akku ist die Diashow angehalten.</p>
           <fieldset aria-describedby="settings-quiet-hint">
-            <legend>Quiet hours</legend>
+            <legend>Ruhezeit</legend>
             <div class="field">
-              <label for="settings-from">From</label>
+              <label for="settings-from">Von</label>
               <select id="settings-from"></select>
             </div>
             <div class="field">
-              <label for="settings-to">To</label>
+              <label for="settings-to">Bis</label>
               <select id="settings-to"></select>
             </div>
-            <p class="hint" id="settings-quiet-hint">The Frame doesn't change or check by itself then. The buttons still work.</p>
+            <p class="hint" id="settings-quiet-hint">Dann wechselt der Rahmen nicht und ruft nichts ab. Die Tasten am Rahmen funktionieren trotzdem.</p>
           </fieldset>
           <p class="settings-result" role="status" tabindex="-1"></p>
-          <button class="primary" type="submit">Save</button>
+          <button class="primary" type="submit">Speichern</button>
         </form>
       </section>
 
@@ -138,11 +138,11 @@
           <canvas></canvas>
           <div class="box"><div class="strip"></div></div>
         </div>
-        <p class="hint">Drag the box to move it. Pinch to make it bigger or smaller. The white strip covers that part of the Photo: your name and Caption go there.</p>
+        <p class="hint">Zieh das Feld, um es zu verschieben. Zieh zwei Finger auseinander oder zusammen, um es größer oder kleiner zu machen. Der weiße Streifen verdeckt diesen Teil des Fotos: Dort stehen dein Name und dein Bildtext.</p>
         <div class="editor-actions">
-          <button class="quiet" type="button" data-action="cancel">Cancel</button>
-          <button class="quiet" type="button" data-action="centre">Centre</button>
-          <button class="primary" type="button" data-action="done">Done</button>
+          <button class="quiet" type="button" data-action="cancel">Abbrechen</button>
+          <button class="quiet" type="button" data-action="centre">Mitte</button>
+          <button class="primary" type="button" data-action="done">Fertig</button>
         </div>
       </section>
     </main>
@@ -150,18 +150,18 @@
     <template id="card">
       <li class="card">
         <div class="previews">
-          <button class="preview" type="button" data-orientation="landscape" aria-label="Move or zoom the landscape version">
+          <button class="preview" type="button" data-orientation="landscape" aria-label="Querformat verschieben oder zoomen">
             <canvas width="800" height="480"></canvas>
           </button>
-          <button class="preview" type="button" data-orientation="portrait" aria-label="Move or zoom the portrait version">
+          <button class="preview" type="button" data-orientation="portrait" aria-label="Hochformat verschieben oder zoomen">
             <canvas width="480" height="800"></canvas>
           </button>
         </div>
         <p class="status" role="status"></p>
-        <button class="quiet retry" type="button" hidden>Try again</button>
+        <button class="quiet retry" type="button" hidden>Noch mal versuchen</button>
         <div class="card-row">
-          <input class="caption" maxlength="100" enterkeyhint="done" aria-label="Caption for this Photo" placeholder="No caption" />
-          <button class="quiet remove" type="button" aria-label="Remove this Photo">Remove</button>
+          <input class="caption" maxlength="100" enterkeyhint="done" aria-label="Bildtext für dieses Foto" placeholder="Kein Bildtext" />
+          <button class="quiet remove" type="button" aria-label="Dieses Foto entfernen">Entfernen</button>
         </div>
       </li>
     </template>
@@ -170,13 +170,13 @@
       <li class="card album-card">
         <div class="preview"><canvas width="400" height="240" role="img"></canvas></div>
         <p class="status" role="status"></p>
-        <button class="quiet retry" type="button" hidden>Try again</button>
+        <button class="quiet retry" type="button" hidden>Noch mal versuchen</button>
         <div class="card-row">
           <div class="album-text">
             <p class="album-caption"></p>
             <p class="album-details"></p>
           </div>
-          <button class="quiet change" type="button">Delete</button>
+          <button class="quiet change" type="button">Löschen</button>
         </div>
       </li>
     </template>

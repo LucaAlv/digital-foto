@@ -49,16 +49,16 @@ A redraw takes about 35 s and the panel can't update a part of itself, so no ico
 
 A web page that can be saved to the phone's home screen, protected by one shared family password (changeable by Luca).
 
-1. On first open, it asks "Who are you?" and remembers the name on that phone.
+1. On first open, it asks „Wer bist du?“ and remembers the name on that phone.
 2. The Family Member picks one or several Photos.
 3. For each Photo, it shows two **Crops** side by side, landscape 800×480 and portrait 480×800, both centred automatically and both already dithered to the panel's 6 colours. This preview is the Crop as the Frame will show it, seen from a few steps away, where the single dots blend. If both look fine, one tap is enough; otherwise the Family Member drags or zooms a crop box.
 4. An optional Caption, shared across the batch and editable per Photo.
-5. "Send all" uploads both ready-to-draw Crops plus the original.
+5. „Alle senden“ uploads both ready-to-draw Crops plus the original.
 
 It also shows:
 
 - **All Photos**, where any Family Member can delete any Photo. Deleted Photos go to a trash that keeps them for 30 days; until then, any Family Member can restore them. A restored Photo appears on the Frame as a New Photo, unless it was restored before the Frame noticed it was gone.
-- **Frame Status**: "Frame last checked in 12 min ago · on mains power · showing: Christmas at home".
+- **Frame Status**: „Der Rahmen hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Weihnachten zu Hause“.
 
 ## Backend
 
