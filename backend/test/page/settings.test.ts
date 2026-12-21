@@ -43,23 +43,23 @@ describe("Loading the settings", () => {
     const load = (answer: () => Response | Promise<Response>) => loadSettings("x", fakeWorker(answer).fetch);
 
     expect(await load(() => new Response("", { status: 401 }))).toEqual({ status: "wrong password" });
-    expect(await load(() => Promise.reject(new TypeError("Load failed")))).toEqual({ status: "failed", reason: "No connection" });
-    expect(await load(() => new Response("<html>", { status: 500 }))).toEqual({ status: "failed", reason: "Something went wrong" });
+    expect(await load(() => Promise.reject(new TypeError("Load failed")))).toEqual({ status: "failed", reason: "Keine Verbindung" });
+    expect(await load(() => new Response("<html>", { status: 500 }))).toEqual({ status: "failed", reason: "Etwas ist schiefgelaufen" });
     expect(await load(() => new Response("Too many requests", { status: 429 }))).toEqual({
       status: "failed",
-      reason: "Too many tries. Wait a minute",
+      reason: "Gerade zu viel auf einmal. Warte eine Minute",
     });
   });
 
   it("counts an answer that breaks off as no connection", async () => {
     const load = (answer: () => Response) => loadSettings("x", fakeWorker(answer).fetch);
 
-    expect(await load(() => new Response("{ nope"))).toEqual({ status: "failed", reason: "No connection" });
+    expect(await load(() => new Response("{ nope"))).toEqual({ status: "failed", reason: "Keine Verbindung" });
   });
 
   it("gives up as no connection when the Worker doesn't answer in time", async () => {
     const worker = fakeWorker(silent);
-    expect(await loadSettings("x", worker.fetch, { timeoutMs: 10 })).toEqual({ status: "failed", reason: "No connection" });
+    expect(await loadSettings("x", worker.fetch, { timeoutMs: 10 })).toEqual({ status: "failed", reason: "Keine Verbindung" });
   });
 });
 
@@ -71,23 +71,23 @@ describe("Saving the settings", () => {
     expect(worker.requests).toEqual([{ request: "PUT /api/settings", authorization: "Bearer 5%E2%82%AC", body: settings }]);
   });
 
-  it("tells a wrong password from a refusal, and passes the Worker's reason on", async () => {
+  it("tells a wrong password from a refusal, which it words itself", async () => {
     const save = (answer: () => Response | Promise<Response>) => saveSettings(settings, "x", fakeWorker(answer).fetch);
 
     expect(await save(() => new Response("", { status: 401 }))).toEqual({ status: "wrong password" });
     expect(await save(() => new Response("checkEveryMinutes must be a whole number from 5 to 240", { status: 400 }))).toEqual({
       status: "failed",
-      reason: "checkEveryMinutes must be a whole number from 5 to 240",
+      reason: "Abgelehnt. Sag Luca Bescheid",
     });
-    expect(await save(() => Promise.reject(new TypeError("Load failed")))).toEqual({ status: "failed", reason: "No connection" });
-    expect(await save(() => new Response("<html>", { status: 502 }))).toEqual({ status: "failed", reason: "Something went wrong" });
+    expect(await save(() => Promise.reject(new TypeError("Load failed")))).toEqual({ status: "failed", reason: "Keine Verbindung" });
+    expect(await save(() => new Response("<html>", { status: 502 }))).toEqual({ status: "failed", reason: "Etwas ist schiefgelaufen" });
   });
 
   it("gives up as no connection when the Worker doesn't answer in time", async () => {
     const worker = fakeWorker(silent);
     expect(await saveSettings(settings, "x", worker.fetch, { timeoutMs: 10 })).toEqual({
       status: "failed",
-      reason: "No connection",
+      reason: "Keine Verbindung",
     });
   });
 });
@@ -98,23 +98,23 @@ describe("The choice lists", () => {
   it("offer what the family decided, in order", () => {
     expect(SLIDESHOW_CHOICES.map((c) => c.value)).toEqual([0, 30, 60, 120, 180, 360, 720, 1440]);
     expect(labels(SLIDESHOW_CHOICES)).toEqual([
-      "Paused",
-      "Every 30 min",
-      "Every hour",
-      "Every 2 hours",
-      "Every 3 hours",
-      "Every 6 hours",
-      "Every 12 hours",
-      "Once a day",
+      "Angehalten",
+      "Alle 30 Min.",
+      "Jede Stunde",
+      "Alle 2 Stunden",
+      "Alle 3 Stunden",
+      "Alle 6 Stunden",
+      "Alle 12 Stunden",
+      "Einmal am Tag",
     ]);
     expect(CHECK_CHOICES.map((c) => c.value)).toEqual([5, 15, 30, 60, 120, 240]);
     expect(labels(CHECK_CHOICES)).toEqual([
-      "Every 5 min",
-      "Every 15 min",
-      "Every 30 min",
-      "Every hour",
-      "Every 2 hours",
-      "Every 4 hours",
+      "Alle 5 Min.",
+      "Alle 15 Min.",
+      "Alle 30 Min.",
+      "Jede Stunde",
+      "Alle 2 Stunden",
+      "Alle 4 Stunden",
     ]);
   });
 
@@ -123,7 +123,7 @@ describe("The choice lists", () => {
       "18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30",
       "22:00", "22:30", "23:00", "23:30", "00:00",
     ]);
-    expect(FROM_CHOICES.at(-1)?.label).toBe("00:00 (midnight)");
+    expect(FROM_CHOICES.at(-1)?.label).toBe("00:00 (Mitternacht)");
     expect(TO_CHOICES.map((c) => c.value)).toEqual([
       "04:00", "04:30", "05:00", "05:30", "06:00", "06:30", "07:00", "07:30",
       "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00",
@@ -131,8 +131,8 @@ describe("The choice lists", () => {
   });
 
   it("keep a stored value the list doesn't have, so the page never shows a wrong one", () => {
-    expect(choicesWith(CHECK_CHOICES, 45)).toEqual([...CHECK_CHOICES.slice(0, 3), { value: 45, label: "Every 45 min" }, ...CHECK_CHOICES.slice(3)]);
-    expect(choicesWith(SLIDESHOW_CHOICES, 90).find((c) => c.value === 90)?.label).toBe("Every 90 min");
+    expect(choicesWith(CHECK_CHOICES, 45)).toEqual([...CHECK_CHOICES.slice(0, 3), { value: 45, label: "Alle 45 Min." }, ...CHECK_CHOICES.slice(3)]);
+    expect(choicesWith(SLIDESHOW_CHOICES, 90).find((c) => c.value === 90)?.label).toBe("Alle 90 Min.");
     expect(choicesWith(TO_CHOICES, "07:15").map((c) => c.value)).toContain("07:15");
     expect(choicesWith(FROM_CHOICES, "22:15").at(-1)).toEqual({ value: "22:15", label: "22:15" });
   });

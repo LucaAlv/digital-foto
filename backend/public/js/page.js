@@ -9,7 +9,16 @@ import { $, cloneCard } from "./dom.js";
 import { DecoderUnavailable } from "./heic.js";
 import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
 import { prepareCrop, previewCrop } from "./prepare.js";
-import { checkPassword, newUploadKey, sendAll, sizeWarning, whatHappensNext } from "./send.js";
+import {
+  checkPassword,
+  limitMessage,
+  MAX_BATCH,
+  newUploadKey,
+  sendAll,
+  sentSummary,
+  sizeWarning,
+  whatHappensNext,
+} from "./send.js";
 import { setUpSettings } from "./settings-screen.js";
 import { drawStrip, STRIP_HEIGHT } from "./strip.js";
 
@@ -35,9 +44,6 @@ import { drawStrip, STRIP_HEIGHT } from "./strip.js";
  */
 
 const ORIENTATIONS = /** @type {const} */ (["landscape", "portrait"]);
-// Each card holds two preview canvases (about 3 MB); iOS limits how much
-// canvas memory a page may have, so a batch stays well below it.
-const MAX_BATCH = 30;
 const storage = window.localStorage;
 
 /** @type {Item[]} */
@@ -86,7 +92,7 @@ function askName() {
 $("#who form").addEventListener("submit", (event) => {
   event.preventDefault();
   const input = /** @type {HTMLInputElement} */ ($("#who-name"));
-  if (!rememberName(storage, input.value)) return showProblem($("#who"), "Please type your name.");
+  if (!rememberName(storage, input.value)) return showProblem($("#who"), "Bitte gib deinen Namen ein.");
   next();
 });
 
@@ -108,9 +114,9 @@ $("#password form").addEventListener("submit", async (event) => {
   showProblem(screen, "");
   const answer = await checkPassword(input.value);
   button.disabled = false;
-  if (answer === "wrong") return showProblem(screen, "That isn't the family password.");
-  if (answer === "too many tries") return showProblem(screen, "Too many tries. Wait a minute, then try again.");
-  if (answer === "no connection") return showProblem(screen, "No connection. Try again when you're online.");
+  if (answer === "wrong") return showProblem(screen, "Das ist nicht das Familienpasswort.");
+  if (answer === "too many tries") return showProblem(screen, "Zu viele Versuche. Warte eine Minute und versuch es dann noch mal.");
+  if (answer === "no connection") return showProblem(screen, "Keine Verbindung. Versuch es noch mal, wenn du online bist.");
   rememberPassword(storage, input.value);
   next();
 });
@@ -124,12 +130,7 @@ picker.addEventListener("change", () => {
   const picked = [...(picker.files ?? [])];
   const room = MAX_BATCH - batch.length;
   for (const file of picked.slice(0, room)) addPhoto(file);
-  showProblem(
-    $("#batch"),
-    picked.length > room
-      ? `Up to ${MAX_BATCH} Photos at a time. Send these, then choose the other ${picked.length - room}.`
-      : "",
-  );
+  showProblem($("#batch"), picked.length > room ? limitMessage(picked.length - room) : "");
   if (picked.length) $(".what-next").textContent = ""; // it would cover the new cards
   picker.value = ""; // so the same Photos can be picked again
   render();
@@ -252,19 +253,19 @@ function render() {
   const button = /** @type {HTMLButtonElement} */ ($("[data-action=send-all]"));
   button.hidden = batch.length === 0;
   button.disabled = sending || stillPreparing || sendable === 0;
-  button.textContent = sending ? "Sending…" : stillPreparing ? "Preparing…" : `Send all (${sendable})`;
+  button.textContent = sending ? "Wird gesendet…" : stillPreparing ? "Wird vorbereitet…" : `Alle senden (${sendable})`;
 }
 
 /** @type {Record<Item["state"], (item: Item) => string>} */
 const STATUS_TEXT = {
-  preparing: () => "Preparing…",
+  preparing: () => "Wird vorbereitet…",
   ready: () => "",
   "too-large": (item) => sizeWarning(item.file) ?? "",
-  unreadable: () => "Can't read this Photo. Remove it and try another.",
-  offline: () => "No connection. This Photo needs a download before it can be shown.",
-  sending: () => "Sending…",
-  sent: () => "Sent",
-  failed: (item) => `Not sent: ${item.reason}`,
+  unreadable: () => "Dieses Foto lässt sich nicht lesen. Entferne es und versuch ein anderes.",
+  offline: () => "Keine Verbindung. Für dieses Foto muss erst etwas geladen werden, bevor es gezeigt werden kann.",
+  sending: () => "Wird gesendet…",
+  sent: () => "Gesendet",
+  failed: (item) => `Nicht gesendet: ${item.reason}`,
 };
 
 /** @param {Item} item */
@@ -307,23 +308,15 @@ $("[data-action=send-all]").addEventListener("click", async () => {
   const sent = result.outcomes.filter((outcome) => outcome.status === "sent").length;
   for (const item of batch.filter((item) => item.state === "sent")) item.card.remove();
   batch = batch.filter((item) => item.state !== "sent");
-  $(".summary").textContent = summary(sent, batch.filter((item) => item.state === "failed").length);
+  $(".summary").textContent = sentSummary(sent, batch.filter((item) => item.state === "failed").length);
   $(".what-next").textContent = whatHappensNext(sent);
   render();
 
   if (result.wrongPassword) {
     forgetPassword(storage);
-    askPassword("The family password has changed. Type the new one, then tap Send all again.");
+    askPassword("Das Familienpasswort hat sich geändert. Gib das neue ein, dann tippe noch mal auf „Alle senden“.");
   }
 });
-
-/** @param {number} sent @param {number} failed */
-function summary(sent, failed) {
-  const parts = [];
-  if (sent) parts.push(`${sent} ${sent === 1 ? "Photo" : "Photos"} sent.`);
-  if (failed) parts.push(`${failed} not sent; tap Send all to try ${failed === 1 ? "it" : "them"} again.`);
-  return parts.join(" ");
-}
 
 // Sending a batch of originals takes a while; a locked phone would stop it.
 async function keepScreenOn() {
@@ -337,7 +330,7 @@ async function keepScreenOn() {
 // ------------------------------------------------- album and settings --
 
 /** The family password changed, or was never right. @param {string} [problem] */
-function passwordRefused(problem = "The family password has changed. Type the new one.") {
+function passwordRefused(problem = "Das Familienpasswort hat sich geändert. Gib das neue ein.") {
   forgetPassword(storage);
   askPassword(problem);
 }
@@ -390,7 +383,7 @@ const fingers = new Map();
 /** @param {Item} item @param {Orientation} orientation */
 async function openEditor(item, orientation) {
   if (sending || item.state !== "ready" && item.state !== "failed" || !item.boxes) return;
-  $(".editor-title", editor).textContent = orientation === "landscape" ? "Landscape" : "Portrait";
+  $(".editor-title", editor).textContent = orientation === "landscape" ? "Querformat" : "Hochformat";
   editor.dataset.orientation = orientation;
   editor.dataset.loading = "";
   show("editor");

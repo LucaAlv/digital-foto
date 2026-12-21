@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPassword, newUploadKey, sendAll, sizeWarning, whatHappensNext } from "../../public/js/send.js";
+import { checkPassword, limitMessage, newUploadKey, sendAll, sentSummary, sizeWarning, whatHappensNext } from "../../public/js/send.js";
 
 const CROP_BYTES = 192_000;
 
@@ -90,7 +90,7 @@ describe("Send all", () => {
     expect(new Set(Array.from({ length: 100 }, newUploadKey)).size).toBe(100);
   });
 
-  it("counts a connection lost while the reply arrives as no connection, and carries on", async () => {
+  it("counts a connection lost while the reply arrives as no connection, unless it is a 400, and carries on", async () => {
     const cutOff = (status: number) => () =>
       new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError("Load failed")) }), { status });
     const worker = fakeWorker([cutOff(400), cutOff(201)]);
@@ -100,8 +100,8 @@ describe("Send all", () => {
 
     expect(result).toEqual({
       outcomes: [
-        { status: "failed", reason: "No connection" },
-        { status: "failed", reason: "No connection" },
+        { status: "failed", reason: "Abgelehnt. Sag Luca Bescheid" },
+        { status: "failed", reason: "Keine Verbindung" },
         { status: "sent", id: 1 },
       ],
       wrongPassword: false,
@@ -119,12 +119,13 @@ describe("Send all", () => {
 
     expect(result).toEqual({
       outcomes: [
-        { status: "failed", reason: "original is missing" },
-        { status: "failed", reason: "No connection" },
+        { status: "failed", reason: "Abgelehnt. Sag Luca Bescheid" },
+        { status: "failed", reason: "Keine Verbindung" },
         { status: "sent", id: 1 },
       ],
       wrongPassword: false,
     });
+    expect(JSON.stringify(result)).not.toContain("original is missing"); // the Worker's English is for developers
   });
 
   it("never shows an error page, or nothing at all, as the reason", async () => {
@@ -139,10 +140,10 @@ describe("Send all", () => {
     const result = await sendAll(photos, { from: "Luca", password: "apfelbaum", caption: "", fetch: worker.fetch });
 
     expect(result.outcomes).toEqual([
-      { status: "failed", reason: "Something went wrong" },
-      { status: "failed", reason: "Something went wrong" },
-      { status: "failed", reason: "The Photo is too large" },
-      { status: "failed", reason: "Too many tries. Wait a minute" },
+      { status: "failed", reason: "Etwas ist schiefgelaufen" },
+      { status: "failed", reason: "Abgelehnt. Sag Luca Bescheid" },
+      { status: "failed", reason: "Das Foto ist zu groß. Entferne es und wähle ein kleineres" },
+      { status: "failed", reason: "Gerade zu viel auf einmal. Warte eine Minute" },
     ]);
   });
 
@@ -187,7 +188,7 @@ describe("Send all", () => {
       [0, { status: "sending" }],
       [0, { status: "sent", id: 4 }],
       [1, { status: "sending" }],
-      [1, { status: "failed", reason: "too big" }],
+      [1, { status: "failed", reason: "Abgelehnt. Sag Luca Bescheid" }],
     ]);
   });
 });
@@ -197,12 +198,12 @@ describe("The size warning when a Photo is picked", () => {
 
   it("says how large the Photo is when it is over 10 MB", () => {
     expect(sizeWarning(photoOf(14.2 * 1024 * 1024))).toBe(
-      "This Photo is 14.2 MB, and the limit is 10 MB. Remove it and choose a smaller one.",
+      "Dieses Foto ist 14,2 MB groß, erlaubt sind 10 MB. Entferne es und wähle ein kleineres.",
     );
   });
 
   it("never claims that 10 MB is over 10 MB", () => {
-    expect(sizeWarning(photoOf(10 * 1024 * 1024 + 1))).toContain("10.1 MB");
+    expect(sizeWarning(photoOf(10 * 1024 * 1024 + 1))).toContain("10,1 MB");
   });
 
   it("is absent up to 10 MB", () => {
@@ -260,25 +261,51 @@ describe("Checking the family password when it is typed in", () => {
   });
 });
 
-// "Usually": a Slideshow change shows a waiting New Photo too, so with a short
+// "Meist": a Slideshow change shows a waiting New Photo too, so with a short
 // Slideshow interval and rare checks they appear faster than one per check.
-// "The Photo you sent", not "it": after a partial failure, this follows
-// "1 not sent; tap Send all to try it again."
+// "Das Foto, das du gesendet hast", not "es": after a partial failure, this
+// follows "1 nicht gesendet."
 describe("What happens after sending", () => {
   it("says that several Photos appear one at a time, with others' in between", () => {
     expect(whatHappensNext(8)).toBe(
-      "At its next check, or once quiet hours end, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
-        "If someone else is sending too, their Photos may appear in between.",
+      "Ab dem nächsten Abruf, oder sobald die Ruhezeit vorbei ist, zeigt der Rahmen deine Fotos, meist eins pro Abruf, die ältesten zuerst. Fotos von anderen können dazwischen kommen.",
     );
   });
 
   it("says that a single Photo may have to wait its turn", () => {
     expect(whatHappensNext(1)).toBe(
-      "At its next check, or once quiet hours end, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.",
+      "Beim nächsten Abruf, oder sobald die Ruhezeit vorbei ist, holt der Rahmen das Foto, das du gesendet hast. Wenn schon andere neue Fotos warten, kommen die zuerst, meist eins pro Abruf.",
     );
   });
 
   it("says nothing when nothing was sent", () => {
     expect(whatHappensNext(0)).toBe("");
+  });
+});
+
+// A failed Photo is never just told to be tried again: its card may say "Sag
+// Luca Bescheid", and then it fails again.
+describe("The summary under the cards", () => {
+  it("counts what was sent", () => {
+    expect(sentSummary(1, 0)).toBe("1 Foto gesendet.");
+    expect(sentSummary(3, 0)).toBe("3 Fotos gesendet.");
+  });
+
+  it("points at the cards of the Photos that were not sent", () => {
+    expect(sentSummary(0, 1)).toBe("1 nicht gesendet. Der Grund steht beim Foto, „Alle senden“ versucht es noch mal.");
+    expect(sentSummary(2, 2)).toBe(
+      "2 Fotos gesendet. 2 nicht gesendet. Der Grund steht bei den Fotos, „Alle senden“ versucht es noch mal.",
+    );
+  });
+
+  it("is empty when there was nothing to send, so the footer hides", () => {
+    expect(sentSummary(0, 0)).toBe("");
+  });
+});
+
+describe("Picking more Photos than one batch takes", () => {
+  it("says how many to pick again after sending these", () => {
+    expect(limitMessage(1)).toBe("Bis zu 30 Fotos auf einmal. Sende diese, dann wähle das übrige aus.");
+    expect(limitMessage(5)).toBe("Bis zu 30 Fotos auf einmal. Sende diese, dann wähle die übrigen 5 aus.");
   });
 });
