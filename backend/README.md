@@ -33,7 +33,7 @@ The Worker serves every Frame in the secret `FRAMES`, each with its own Photos, 
 ]
 ```
 
-- `id`: 1 to 32 lowercase letters, digits or `-`. Never change it: the Frame's Photos are stored under it (`frames/<id>/`).
+- `id`: 1 to 32 lowercase letters, digits or `-`, not starting with `-`. Never change it: the Frame's Photos are stored under it (`frames/<id>/`).
 - `name`: what the Upload Page shows, at most 40 characters.
 - `key`: the Frame's secret key, also in that Frame's settings file (`frame_key`). Printable ASCII without spaces: `openssl rand -hex 24`.
 - `password`: the family password for that Frame, shared with its Family Members: `openssl rand -hex 10`.
@@ -42,7 +42,7 @@ Keep the whole list in one entry of your password manager; that is its master co
 
 **Adding a Frame:** add an entry in the password manager, paste the whole list into `npx wrangler secret put FRAMES` (it replaces the old one at once, no deploy needed), and flash the new Frame with its own settings file: `python3 tools/flash_settings.py settings-sued.ini`. Only one Frame may be plugged in while flashing.
 
-**A Frame used for testing:** storage starts empty, so the first Photo sent is Photo 1 again. A Frame that still knows a Photo 1 from testing would take the new one for the old one: it gets the new Crops, but doesn't show it as a New Photo. Let it check in once before the first Photo is sent (press R, or wait for its next check-in): it sees an empty list and forgets its old Photos.
+**A Frame used for testing:** storage starts empty, so the first Photo sent is Photo 1 again. A Frame that still knows a Photo 1 from testing would take the new one for the old one: it gets the new Crops, but doesn't show it as a New Photo. Flash its new settings, then let it check in once before the first Photo is sent (press R, or wait for its next check-in): it sees an empty list and forgets its old Photos.
 
 ## The Upload Page
 

@@ -279,6 +279,18 @@ describe.each(unusable)("With FRAMES %s", (_name, FRAMES) => {
 });
 
 describe("An unusable FRAMES", () => {
+  it("logs the reason, but no key or password", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const FRAMES = JSON.stringify([nord, { ...sued, password: nord.password }]);
+    const req = new Request(`${BASE}/api/photos`, { headers: { authorization: `Bearer ${sued.key}` } });
+    await worker.fetch(req as any, { ...env, FRAMES } as Env);
+    const logged = log.mock.calls.flat().map(String).join("\n");
+    vi.restoreAllMocks();
+
+    expect(logged).toContain("sued's password is the same as nord's password");
+    for (const secret of [nord.key, nord.password, sued.key]) expect(logged).not.toContain(secret);
+  });
+
   it("doesn't count against the limit on tries", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const broken = { ...env, FRAMES: "[]" } as Env;

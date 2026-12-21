@@ -75,6 +75,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
     - Todo 19 still says to set `FRAME_KEY` and `FAMILY_PASSWORD`; "First deploy" in `backend/README.md` now sets `FRAMES` instead.
     - `hasBearer` (`backend/src/auth.ts:8`) compares the whole header when it lacks `Bearer `, so a token sent without the prefix still matches. Harmless, but not what the comment says.
     - An unusable `FRAMES` writes one log line per request; fine for a typo noticed at once, noisy if it stays.
+    - After a tested Frame has checked in to the empty Worker, it still reports its old test picture as Photo 1 (`onPanel` in `lib/frame_logic/src/wake_up.cpp` stays while there is nothing else to draw). So once the first real Photo 1 is sent, the page says the Frame shows it, until the check-in after it is drawn. It corrects itself; to avoid it, `checkIn` could report nothing on screen when the Slideshow doesn't have the Photo.
 
 ## Phase 4: Frame on real hardware
 
