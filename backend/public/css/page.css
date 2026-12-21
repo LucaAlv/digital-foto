@@ -531,7 +531,8 @@ legend {
 
 .stage canvas {
   max-width: 100%;
-  max-height: calc(100dvh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  /* 304px: the title, the hint's six lines and the buttons, so they stay in view. */
+  max-height: calc(100dvh - 304px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   border-radius: 4px;
 }
 

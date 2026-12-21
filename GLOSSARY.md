@@ -107,6 +107,7 @@ The Upload Page is German and says "du". It uses one word for each thing:
 | Trash | Zuletzt gelöscht (as in the iPhone's Fotos app) |
 | Settings | Einstellungen |
 | Slideshow | Diashow |
+| paused (the Slideshow) | angehalten |
 | Quiet Hours | Ruhezeit |
 | landscape / portrait | Querformat / Hochformat |
 | family password | Familienpasswort |
