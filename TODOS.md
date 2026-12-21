@@ -42,7 +42,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ### Before the family starts sending
 
-23. **Upload Page in German.** All text on the page in German, informal ("du"). The Frame's own text already is. Only German, without a language switch or a translation layer. Code, docs and the API stay English. *Do it before 24, so the text 24 adds is written in German once.*
+23. ✅ **Upload Page in German.** All text on the page in German, informal ("du"). The Frame's own text already is. Only German, without a language switch or a translation layer. Code, docs and the API stay English. *Do it before 24, so the text 24 adds is written in German once.*
 
     - Settle the German word for each visible term first (Frame, Photo, Caption, All Photos, trash, Settings, quiet hours) and add it to [GLOSSARY.md](GLOSSARY.md), so the page uses one word for each thing.
     - The text is in `index.html` (also `lang`, the `aria-label`s and placeholders), `manifest.webmanifest`, `page.js`, `album-screen.js`, `album.js`, `send.js`, `settings.js` and `settings-screen.js`.

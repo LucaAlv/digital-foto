@@ -74,3 +74,47 @@ _Avoid_: Cache, buffer, offline storage
 **Caption Strip**:
 The white band along the bottom of the shown Photo with the Family Member's name and the Caption, also used for short notices such as lost Wi-Fi.
 _Avoid_: Footer, overlay, banner
+
+## On the Upload Page
+
+**All Photos**:
+The Upload Page's screen listing every Photo, where any Family Member can delete one.
+_Avoid_: Gallery, album, library
+
+**Trash**:
+Where deleted Photos are kept for 30 days and can be restored. The page calls it "Zuletzt gelöscht".
+_Avoid_: Bin, archive, deleted items
+
+**Settings**:
+The Upload Page's screen for how often the Frame checks and changes its Photo, and when it rests.
+_Avoid_: Preferences, options, configuration
+
+**Quiet Hours**:
+The daily span in which the Frame neither checks nor changes its Photo by itself. Its buttons still work.
+_Avoid_: Night mode, sleep, do not disturb
+
+### German words on the page
+
+The Upload Page is German and says "du". It uses one word for each thing:
+
+| Term | On the page |
+|---|---|
+| Frame | Rahmen (der Rahmen) |
+| Photo | Foto |
+| New Photo | neues Foto |
+| Caption | Bildtext |
+| All Photos | Alle Fotos |
+| Trash | Zuletzt gelöscht (as in the iPhone's Fotos app) |
+| Settings | Einstellungen |
+| Slideshow | Diashow |
+| paused (the Slideshow) | angehalten |
+| Quiet Hours | Ruhezeit |
+| landscape / portrait | Querformat / Hochformat |
+| family password | Familienpasswort |
+| the Frame's check | Abruf / abrufen |
+| the Frame's check-in (Frame Status line) | sich melden ("hat sich vor 12 Min. gemeldet") |
+| Centre (editor button) | Mitte |
+| Send all (send) | Alle senden (senden) |
+| the crop box in the editor | Feld (never "Rahmen") |
+| the Frame's buttons | Tasten |
+| mains / battery | am Stromnetz / mit Akku |

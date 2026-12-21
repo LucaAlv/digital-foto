@@ -17,6 +17,10 @@
  * @typedef {(index: number, status: Outcome | { status: "sending" }) => void} OnProgress
  */
 
+// Each card holds two preview canvases (about 3 MB); iOS limits how much
+// canvas memory a page may have, so a batch stays well below it.
+export const MAX_BATCH = 30;
+
 const MB = 1024 * 1024;
 // The largest original the Worker takes (src/index.ts).
 const MAX_ORIGINAL_MB = 10;
@@ -30,7 +34,7 @@ const MAX_ORIGINAL_MB = 10;
 export function sizeWarning(original) {
   if (original.size <= MAX_ORIGINAL_MB * MB) return null;
   const size = Math.ceil((original.size / MB) * 10) / 10; // up, so never "10 MB"
-  return `This Photo is ${size} MB, and the limit is ${MAX_ORIGINAL_MB} MB. Remove it and choose a smaller one.`;
+  return `Dieses Foto ist ${size.toLocaleString("de-DE")} MB groß, erlaubt sind ${MAX_ORIGINAL_MB} MB. Entferne es und wähle ein kleineres.`;
 }
 
 /**
@@ -77,12 +81,31 @@ export async function sendAll(photos, options) {
 export function whatHappensNext(sent) {
   if (sent === 0) return "";
   if (sent === 1) {
-    return "At its next check, or once quiet hours end, the Frame fetches the Photo you sent. If other New Photos are already waiting, they are shown first, usually one per check.";
+    return "Beim nächsten Abruf, oder sobald die Ruhezeit vorbei ist, holt der Rahmen das Foto, das du gesendet hast. Wenn schon andere neue Fotos warten, kommen die zuerst, meist eins pro Abruf.";
   }
-  return (
-    "At its next check, or once quiet hours end, the Frame starts fetching the Photos you sent. It shows New Photos one at a time, usually one per check, oldest first. " +
-    "If someone else is sending too, their Photos may appear in between."
-  );
+  // Short on purpose: it sits in the sticky footer.
+  return "Ab dem nächsten Abruf, oder sobald die Ruhezeit vorbei ist, zeigt der Rahmen deine Fotos, meist eins pro Abruf, die ältesten zuerst. Fotos von anderen können dazwischen kommen.";
+}
+
+/**
+ * The line under the cards once a batch has gone out. It never tells to just
+ * try again: a card may say the Photo was refused, and then it fails again.
+ * @param {number} sent @param {number} failed
+ */
+export function sentSummary(sent, failed) {
+  const parts = [];
+  if (sent) parts.push(`${sent} ${sent === 1 ? "Foto" : "Fotos"} gesendet.`);
+  if (failed) {
+    const cards = failed === 1 ? "beim Foto" : "bei den Fotos";
+    parts.push(`${failed} nicht gesendet. Der Grund steht ${cards}, „Alle senden“ versucht es noch mal.`);
+  }
+  return parts.join(" ");
+}
+
+/** @param {number} leftOver how many picked Photos did not fit in the batch */
+export function limitMessage(leftOver) {
+  const rest = leftOver === 1 ? "das übrige" : `die übrigen ${leftOver}`;
+  return `Bis zu ${MAX_BATCH} Fotos auf einmal. Sende diese, dann wähle ${rest} aus.`;
 }
 
 /**
@@ -107,21 +130,23 @@ async function sendOne(photo, options, send) {
       body: form,
     });
     if (res.status === 401) return "wrong password";
-    if (!res.ok) return { status: "failed", reason: await reasonFor(res) };
+    if (!res.ok) return { status: "failed", reason: reasonFor(res) };
     const { id } = await res.json();
     return { status: "sent", id };
   } catch {
-    return { status: "failed", reason: "No connection" };
+    return { status: "failed", reason: "Keine Verbindung" };
   }
 }
 
-// Only a 400 carries the Worker's own short reason. Anything else may be one of
-// Cloudflare's HTML error pages, which would fill the Photo's card.
-/** @param {Response} res @returns {Promise<string>} */
-export async function reasonFor(res) {
-  if (res.status === 413) return "The Photo is too large";
-  if (res.status === 429) return "Too many tries. Wait a minute";
-  return (res.status === 400 && (await res.text())) || "Something went wrong";
+// The Worker's text is never shown: its reasons are English, for developers, and
+// anything else may be one of Cloudflare's HTML error pages.
+/** @param {Response} res */
+export function reasonFor(res) {
+  if (res.status === 413) return "Das Foto ist zu groß. Entferne es und wähle ein kleineres";
+  // The Worker counts per address, so a family on one Wi-Fi shares the limit.
+  if (res.status === 429) return "Gerade zu viel auf einmal. Warte eine Minute";
+  if (res.status === 400) return "Abgelehnt. Sag Luca Bescheid";
+  return "Etwas ist schiefgelaufen";
 }
 
 // Percent-encoded (docs/api.md): a header can't carry "€" or an emoji, and
