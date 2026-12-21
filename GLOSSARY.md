@@ -64,7 +64,7 @@ What the Frame last reported about itself: when it last checked in, whether it r
 _Avoid_: Health, heartbeat, telemetry
 
 **Setup Mode**:
-The state in which the Frame opens its own hotspot so a Family Member can give it new Wi-Fi details. Entered by holding the Orientation button, or after about an hour without Wi-Fi, while the Slideshow carries on from the Local Stock.
+The state in which the Frame opens its own hotspot so a Family Member can give it new Wi-Fi details. Starts by holding the Orientation button, or by itself after about an hour without Wi-Fi. Ends when new details work, when the button is held again, when the old Wi-Fi comes back (if it started by itself), or after half an hour (if somebody started it). Meanwhile the Slideshow carries on from the Local Stock and the buttons work.
 _Avoid_: Config mode, pairing, AP mode
 
 **Local Stock**:

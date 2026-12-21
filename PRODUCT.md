@@ -20,7 +20,7 @@ A colour e-ink picture frame for the Grandparents. A few Family Members send Pho
 |---|---|---|
 | ◀ Back | Step back through the Photos actually shown, like a browser's back button | — |
 | ▶ Next | Show the oldest waiting New Photo; if none, the next Slideshow Photo | — |
-| ⟳ Orientation | Toggle landscape / portrait (remembered, also across power loss) | Enter Setup Mode |
+| ⟳ Orientation | Toggle landscape / portrait (remembered, also across power loss) | Start Setup Mode, or end it |
 
 A redraw takes about 35 s and the panel can't update a part of itself, so no icon can appear quickly. Instead the redraw starts at once, which makes the panel flicker, and an LED stays on until it is done. Presses during a redraw are ignored, so an impatient second press never skips a Photo.
 
@@ -41,7 +41,8 @@ A redraw takes about 35 s and the panel can't update a part of itself, so no ico
 ### Resilience
 
 - **Local Stock:** 30 ready-to-show Photos in both Orientations in flash. Slideshow, Next and Back work offline.
-- **Wi-Fi lost for about 1 h:** the Slideshow continues from the Local Stock. The Caption Strip says "Wi-Fi lost – please call Luca" and shows a QR code. The Frame opens a hotspot (Setup Mode) where a visitor enters the new Wi-Fi details.
+- **Wi-Fi lost for about 1 h:** the Slideshow continues from the Local Stock. The Caption Strip says "WLAN weg – Luca anrufen" (Wi-Fi gone, call Luca), and above it stands a QR code. The Frame opens a hotspot (Setup Mode). Scanning the code joins it and opens a German form, where a visitor enters the new Wi-Fi details; the hotspot's name, password and address stand under the code for phones that can't scan it. The Frame takes the new details only once it has checked in with them. If the old Wi-Fi comes back, Setup Mode ends by itself. Only time in which the Frame looks for the Wi-Fi counts, so a router that is off at night doesn't start it.
+- **Setup Mode by hand:** holding ⟳ for 5 s starts it at any time, with the notice "WLAN einrichten" (set up the Wi-Fi). It ends after 30 min without a form, or when ⟳ is held again.
 - **Firmware updates:** at night, over Wi-Fi. A new version must boot and reach the server, or the Frame rolls back.
 - **Frame Status:** the Frame reports with every check when it last checked in, mains or battery, and the current Photo.
 

@@ -86,6 +86,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 |---|---|
 | `/state` | Slideshow, Back history, Orientation, the Photo on the panel, last check and last change, Schedule values and time zone (`frame_state`) |
 | `/update` | when the Frame last looked for new firmware, and which version it tried how often (`firmware_update`) |
+| `/setup` | whether Setup Mode runs, its hotspot's password, whether its notice is on the panel, and since when the Wi-Fi is gone (`setup_mode`) |
 | `/photos/<id>/` | a stocked Photo: `landscape.bin`, `portrait.bin` and `info` (version, name, Caption) |
 | `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted or replaced; after a power cut a replacement is finished at the next start, and anything else left over is deleted at the next check |
 
@@ -100,6 +101,15 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
   - Waking from deep sleep doesn't go through the bootloader's choice of version. So the Frame restarts after installing, and ends the trial before it sleeps.
 
   To test by hand, set `PLATFORMIO_BUILD_FLAGS` for `pio run` or the publish script. `-D TEST_LOOK_ON_RESET` looks for an update after every press of R; as the clock is wrong at that moment, it looks again a second later, so a version that fails uses up two tries. `-D TEST_TRIAL_CRASH` and `-D TEST_TRIAL_HANG` make a version that fails its trial. Never leave such a version published.
+
+- **Setup Mode:** the hotspot is `Bilderrahmen` (WPA2) with a new random password for every session, shown on the panel and on Serial. Every address leads to the form at `http://192.168.4.1`.
+
+  - New Wi-Fi details go into the `nvs` partition as one entry, `wifi`, next to the flashed ones, and win over them. Running `flash_settings.py` again removes them.
+  - The Frame never talks to the server while the hotspot is on, as there isn't enough memory for both. So there are no check-ins and no updates in Setup Mode, and new details are proven with the hotspot off for a moment. While a phone is on the hotspot, the Frame doesn't look for the old Wi-Fi either.
+  - It starts only after a new version's trial. If the Frame crashes in Setup Mode, it sleeps once before opening the hotspot again; a second crash ends the session.
+  - The form, the notice and the QR panel can be looked at without a Frame: `SETUP_DUMP_DIR=<folder> pio test -e native -f "native/test_setup_form" -f "native/test_caption_strip"` writes them there as HTML and BMP.
+
+  To test by hand, `-D TEST_SETUP_AFTER_S=120` in `PLATFORMIO_BUILD_FLAGS` makes 2 min without Wi-Fi enough. It starts with a failed check, so also set the check interval to 5 min on the Upload Page first.
 
 - **Uploading a filesystem:** use `python3 tools/upload_data.py`, not `pio run -t uploadfs`. The 12 MB LittleFS image is mostly blank, and the chip takes so long to write the blank parts that the connection times out, even with `--no-stub`. The script erases the partition, writes only the parts with data and verifies the result (about 30 s). **It erases the Local Stock and the Frame's state**, and the Frame doesn't need it: it downloads its Photos. Firmware uploads work normally and keep both.
 
