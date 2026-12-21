@@ -58,4 +58,41 @@ private:
     std::array<std::uint32_t, kKeyCount> lastReleasedAt_;
 };
 
+// A 5 s hold while the Frame is awake: there is no boot to make up for.
+constexpr std::uint32_t kAwakeHoldMs = 5000;
+
+constexpr std::uint32_t maskOf(Button button) { return 1u << static_cast<int>(button); }
+
+struct Pressed {
+    Button button;
+    Press press;
+};
+
+// Finds the presses while the Frame stays awake, in Setup Mode. A key counts only
+// after it was released once, so neither the press that started Setup Mode nor a
+// jammed key counts again.
+class PressWatch {
+public:
+    // Feed it the keys that are down, as a mask of maskOf(). Returns each press
+    // once: Back and Next as soon as they are down, and Orientation like Detector.
+    std::optional<Pressed> update(std::uint32_t nowMs, std::uint32_t keysDown);
+
+    // Whether a press is under way that hasn't been returned yet, so for the LED.
+    // False from the moment a hold counts: that tells the person to let go.
+    bool pressing() const;
+
+private:
+    enum class Stage { WaitingForRelease, Ready, Down };
+    struct Key {
+        Stage stage = Stage::WaitingForRelease;
+        std::uint32_t downSince = 0;
+        std::optional<std::uint32_t> upSince;  // while the key reads released
+    };
+
+    static constexpr int kKeyCount = 3;
+    std::optional<Press> updateKey(Key& key, Button button, std::uint32_t nowMs, bool down);
+
+    std::array<Key, kKeyCount> keys_;
+};
+
 }  // namespace button_press

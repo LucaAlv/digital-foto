@@ -37,6 +37,8 @@ std::uint64_t keysDown() {
     return down;
 }
 
+button_press::PressWatch watch;
+
 // Returns the jammed keys, normally none.
 std::uint64_t waitForRelease() {
     button_press::ReleaseWait wait(millis(), jammedKeys);
@@ -79,6 +81,19 @@ button_press::Press waitForPress(Button button) {
 
 // The XIAO's LED is on when its pin is low.
 void setLed(bool on) { digitalWrite(LED_BUILTIN, on ? LOW : HIGH); }
+
+void startWatch() { watch = button_press::PressWatch(); }
+
+std::optional<button_press::Pressed> pollPress() {
+    std::uint32_t down = 0;
+    for (const Key& key : kKeys) {
+        if (isDown(key.pin)) down |= button_press::maskOf(key.button);
+    }
+    const auto pressed = watch.update(millis(), down);
+    setLed(watch.pressing() || (pressed && pressed->press == button_press::Press::Short));
+    delay(5);
+    return pressed;
+}
 
 void sleepUntilPressed(std::int64_t seconds) {
     // A key that is down would wake the Frame again at once. Leave a jammed key

@@ -126,6 +126,101 @@ void test_a_key_that_never_stays_released_is_jammed_after_30_seconds() {
     assertJammed(0b01, wait.update(31000, 0b01));
 }
 
+// --- While the Frame stays awake ---
+
+using button_press::maskOf;
+using button_press::PressWatch;
+
+constexpr std::uint32_t kBack = maskOf(Button::Back);
+constexpr std::uint32_t kOrientation = maskOf(Button::Orientation);
+
+static void assertPressed(Button button, Press press,
+                          std::optional<button_press::Pressed> actual) {
+    TEST_ASSERT_TRUE(actual.has_value());
+    TEST_ASSERT_TRUE(actual->button == button);
+    TEST_ASSERT_TRUE(actual->press == press);
+}
+
+// A watch that has seen every key released.
+static PressWatch readyWatch() {
+    PressWatch watch;
+    watch.update(0, 0);
+    watch.update(100, 0);
+    return watch;
+}
+
+void test_awake_next_and_back_act_as_soon_as_they_are_down() {
+    PressWatch watch = readyWatch();
+    TEST_ASSERT_FALSE(watch.update(1000, 0).has_value());
+    assertPressed(Button::Back, Press::Short, watch.update(1005, kBack));
+    TEST_ASSERT_FALSE(watch.update(1010, kBack).has_value());  // only once
+    TEST_ASSERT_FALSE(watch.update(9000, kBack).has_value());
+}
+
+void test_awake_orientation_is_a_short_press_once_released() {
+    PressWatch watch = readyWatch();
+    TEST_ASSERT_FALSE(watch.update(1000, kOrientation).has_value());
+    TEST_ASSERT_TRUE(watch.pressing());
+    TEST_ASSERT_FALSE(watch.update(1200, 0).has_value());
+    assertPressed(Button::Orientation, Press::Short, watch.update(1230, 0));
+    TEST_ASSERT_FALSE(watch.update(1300, 0).has_value());
+}
+
+// There is no boot to make up for.
+void test_awake_a_hold_takes_the_full_5_seconds() {
+    PressWatch watch = readyWatch();
+    watch.update(1000, kOrientation);
+    TEST_ASSERT_FALSE(watch.update(5999, kOrientation).has_value());
+    TEST_ASSERT_TRUE(watch.pressing());
+
+    assertPressed(Button::Orientation, Press::Hold, watch.update(6000, kOrientation));
+
+    TEST_ASSERT_FALSE(watch.pressing());  // the LED tells the person to let go
+}
+
+void test_awake_a_key_held_on_counts_once_even_if_it_is_jammed() {
+    PressWatch watch = readyWatch();
+    watch.update(1000, kOrientation);
+    watch.update(6000, kOrientation);
+    for (std::uint32_t now = 6005; now < 100000; now += 5) {
+        TEST_ASSERT_FALSE(watch.update(now, kOrientation).has_value());
+    }
+    watch.update(100000, 0);
+    TEST_ASSERT_FALSE(watch.update(100030, 0).has_value());  // the end of the hold
+
+    watch.update(101000, kOrientation);
+    assertPressed(Button::Orientation, Press::Hold, watch.update(106000, kOrientation));
+}
+
+void test_awake_a_key_that_was_already_down_does_not_count_until_released() {
+    PressWatch watch;
+    for (std::uint32_t now = 1000; now < 60000; now += 100) {
+        TEST_ASSERT_FALSE(watch.update(now, kOrientation | kBack).has_value());
+        TEST_ASSERT_FALSE(watch.pressing());
+    }
+    watch.update(60000, 0);
+    watch.update(60010, kBack);  // a bounce
+    TEST_ASSERT_FALSE(watch.update(60020, 0).has_value());
+    TEST_ASSERT_FALSE(watch.update(60050, 0).has_value());
+
+    assertPressed(Button::Back, Press::Short, watch.update(61000, kBack));
+}
+
+void test_awake_a_bouncing_contact_does_not_end_a_hold() {
+    PressWatch watch = readyWatch();
+    watch.update(1000, kOrientation);
+    TEST_ASSERT_FALSE(watch.update(3000, 0).has_value());
+    TEST_ASSERT_FALSE(watch.update(3010, kOrientation).has_value());
+    assertPressed(Button::Orientation, Press::Hold, watch.update(6000, kOrientation));
+}
+
+void test_awake_a_jammed_key_does_not_hide_the_others() {
+    PressWatch watch;
+    watch.update(0, kOrientation);
+    watch.update(100, kOrientation);
+    assertPressed(Button::Back, Press::Short, watch.update(1000, kOrientation | kBack));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_next_and_back_act_at_once_without_waiting_for_the_release);
@@ -142,5 +237,12 @@ int main() {
     RUN_TEST(test_a_key_pressed_late_in_the_wait_is_not_jammed);
     RUN_TEST(test_a_jammed_key_counts_as_free_only_once_it_stays_released);
     RUN_TEST(test_a_key_that_never_stays_released_is_jammed_after_30_seconds);
+    RUN_TEST(test_awake_next_and_back_act_as_soon_as_they_are_down);
+    RUN_TEST(test_awake_orientation_is_a_short_press_once_released);
+    RUN_TEST(test_awake_a_hold_takes_the_full_5_seconds);
+    RUN_TEST(test_awake_a_key_held_on_counts_once_even_if_it_is_jammed);
+    RUN_TEST(test_awake_a_key_that_was_already_down_does_not_count_until_released);
+    RUN_TEST(test_awake_a_bouncing_contact_does_not_end_a_hold);
+    RUN_TEST(test_awake_a_jammed_key_does_not_hide_the_others);
     return UNITY_END();
 }

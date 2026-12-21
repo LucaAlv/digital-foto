@@ -10,6 +10,7 @@ using button_press::Button;
 using button_press::Press;
 using canvas::Orientation;
 using wake_up::Download;
+using wake_up::NoticeRedraw;
 using wake_up::Wake;
 
 void setUp() {}
@@ -23,6 +24,11 @@ static const Wake kTimer{};
 static const Wake kPowerOn{/*powerOn=*/true, std::nullopt};
 static Wake pressed(Button button, Press press = Press::Short) {
     return Wake{false, wake_up::KeyPress{button, press}};
+}
+
+static Wake noticed(NoticeRedraw redraw, Wake wake = {}) {
+    wake.redrawNotice = redraw;
+    return wake;
 }
 
 struct PowerCut {};
@@ -134,6 +140,13 @@ public:
         pass(35);
         panel = drawing.photo;
         panelOrientation = drawing.orientation;
+        return true;
+    }
+    bool drawBlank(Orientation orientation) override {
+        TEST_ASSERT_FALSE_MESSAGE(connected_, "drew with the Wi-Fi on");
+        log.push_back("blank");
+        pass(35);
+        panelOrientation = orientation;
         return true;
     }
     void pressDone() override { log.push_back("press done"); }
@@ -878,6 +891,184 @@ void test_after_a_power_loss_without_a_server_the_slideshow_goes_on_by_day() {
     TEST_ASSERT_EQUAL_INT(1, draws);
 }
 
+// --- The notice in the Caption Strip ---
+
+void test_a_notice_somebody_waits_for_is_drawn_even_at_night_and_changes_nothing_else() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    const auto panel = frame.panel;
+    const auto before = frame.saved();
+    frame.pass(14 * kHour);
+
+    frame.wakeOnly(noticed(NoticeRedraw::Now));
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == panel);
+    const auto after = frame.saved();
+    TEST_ASSERT_TRUE(after.onPanel == panel);
+    TEST_ASSERT_TRUE(after.lastChange == before.lastChange);
+    TEST_ASSERT_TRUE(after.slideshow.save() == before.slideshow.save());
+}
+
+// The downloads can take minutes, and the form promises the change within two.
+void test_a_notice_somebody_waits_for_comes_before_the_check() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(kMinute);
+    Wake wake = noticed(NoticeRedraw::Now);
+    wake.checkNow = true;
+
+    frame.wakeOnly(wake);
+
+    const auto at = [&](const std::string& start) {
+        return std::find_if(frame.log.begin(), frame.log.end(), [&](const std::string& entry) {
+            return entry.rfind(start, 0) == 0;
+        });
+    };
+    TEST_ASSERT_TRUE(at("check in") != frame.log.end());
+    TEST_ASSERT_TRUE(at("draw") < at("check in"));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+}
+
+void test_a_notice_nobody_waits_for_is_drawn_by_day_only() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(14 * kHour);
+    frame.wakeOnly(noticed(NoticeRedraw::Soon));
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+    frame.wake(noticed(NoticeRedraw::WhenAllowed));
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+
+    // 07:00. The Slideshow is due then too, and its new Photo brings the notice.
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+
+    const auto panel = frame.panel;
+    frame.pass(kMinute);
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == panel);
+}
+
+// Unplugged at 21:15 and plugged in the next morning where it knows no Wi-Fi. It
+// thinks that it is night, but nobody can use the hotspot without the notice.
+void test_with_an_estimated_clock_a_notice_does_not_wait_for_the_morning() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.time = kNoon + 9 * kHour + 15 * kMinute;
+    frame.wakeOnly(kPowerOn);
+    const auto panel = frame.panel;
+    frame.losePower(13 * kHour);
+    frame.serverUp = false;
+    for (int i = 0; i < 4; ++i) frame.wake(i == 0 ? kPowerOn : kTimer);
+    TEST_ASSERT_FALSE(frame.clockTrue);
+
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));  // removing it can wait
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+
+    frame.wakeOnly(noticed(NoticeRedraw::Soon));
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == panel);
+}
+
+void test_a_power_cut_at_night_draws_no_notice_once_the_server_told_the_time() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.time = kNoon + 9 * kHour + 15 * kMinute;
+    frame.wakeOnly(kPowerOn);
+    frame.losePower(4 * kHour);
+
+    frame.wakeOnly(noticed(NoticeRedraw::Soon, kPowerOn));
+
+    TEST_ASSERT_TRUE(frame.clockTrue);
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+}
+
+void test_a_redraw_for_another_reason_already_brings_the_notice() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(kMinute);
+    frame.wakeOnly(noticed(NoticeRedraw::Now, pressed(Button::Next)));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+
+    frame.pass(3 * kHour + kMinute);
+    frame.wakeOnly(noticed(NoticeRedraw::Now));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+}
+
+void test_the_hold_that_starts_setup_mode_brings_its_notice() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    const auto panel = frame.panel;
+    frame.pass(kMinute);
+
+    frame.wakeOnly(noticed(NoticeRedraw::Now, pressed(Button::Orientation, Press::Hold)));
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == panel);
+    TEST_ASSERT_TRUE(frame.did("press done"));
+}
+
+void test_a_notice_on_an_empty_panel_gets_a_blank_picture() {
+    FakeFrame frame;
+    frame.wakeOnly(kPowerOn);
+    const auto before = frame.saved();
+    frame.pass(kMinute);
+
+    frame.wakeOnly(kTimer);
+    TEST_ASSERT_FALSE(frame.did("blank"));
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));
+    TEST_ASSERT_TRUE(frame.did("blank"));
+    frame.pass(11 * kHour);
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));
+    TEST_ASSERT_FALSE(frame.did("blank"));
+    frame.wakeOnly(noticed(NoticeRedraw::Now));
+    TEST_ASSERT_TRUE(frame.did("blank"));
+
+    TEST_ASSERT_FALSE(frame.saved().onPanel.has_value());
+    TEST_ASSERT_TRUE(frame.saved().lastChange == before.lastChange);
+}
+
+void test_a_notice_that_cannot_be_drawn_changes_nothing() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    const auto before = frame.flashState;
+    frame.undrawable = {1, 2, 3, 4, 5};
+    frame.pass(kMinute);
+
+    frame.wakeOnly(noticed(NoticeRedraw::Now));
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.flashState == before);
+}
+
+// --- Checking in at once ---
+
+void test_after_new_wifi_details_it_checks_in_at_once() {
+    FakeFrame frame;
+    frame.sendUpTo(3);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(2 * kMinute);
+    frame.wakeOnly(kTimer);
+    TEST_ASSERT_FALSE(frame.did("check in"));
+
+    Wake wake;
+    wake.checkNow = true;
+    frame.wakeOnly(wake);
+    TEST_ASSERT_TRUE(frame.did("check in"));
+
+    frame.pass(11 * kHour);  // at night, too
+    frame.wakeOnly(wake);
+    TEST_ASSERT_TRUE(frame.did("check in"));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_it_checks_in_every_15_minutes_by_day);
@@ -924,5 +1115,15 @@ int main() {
     RUN_TEST(test_orientation_back_history_and_slideshow_survive_a_power_loss);
     RUN_TEST(test_a_wake_up_between_checks_leaves_a_waiting_new_photo_alone);
     RUN_TEST(test_after_a_power_loss_without_a_server_the_slideshow_goes_on_by_day);
+    RUN_TEST(test_a_notice_somebody_waits_for_is_drawn_even_at_night_and_changes_nothing_else);
+    RUN_TEST(test_a_notice_somebody_waits_for_comes_before_the_check);
+    RUN_TEST(test_a_notice_nobody_waits_for_is_drawn_by_day_only);
+    RUN_TEST(test_with_an_estimated_clock_a_notice_does_not_wait_for_the_morning);
+    RUN_TEST(test_a_power_cut_at_night_draws_no_notice_once_the_server_told_the_time);
+    RUN_TEST(test_a_redraw_for_another_reason_already_brings_the_notice);
+    RUN_TEST(test_the_hold_that_starts_setup_mode_brings_its_notice);
+    RUN_TEST(test_a_notice_on_an_empty_panel_gets_a_blank_picture);
+    RUN_TEST(test_a_notice_that_cannot_be_drawn_changes_nothing);
+    RUN_TEST(test_after_new_wifi_details_it_checks_in_at_once);
     return UNITY_END();
 }

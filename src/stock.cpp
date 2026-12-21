@@ -13,6 +13,7 @@ namespace {
 const std::string kPhotos = "/photos";
 constexpr const char* kState = "/state";
 constexpr const char* kUpdate = "/update";
+constexpr const char* kSetup = "/setup";
 
 std::string folder(PhotoId photo) { return kPhotos + "/" + std::to_string(photo); }
 std::string partFolder(PhotoId photo) { return folder(photo) + ".part"; }
@@ -118,6 +119,9 @@ bool hasState() { return LittleFS.exists(kState); }
 firmware_update::Record loadUpdateRecord() { return firmware_update::restore(readFile(kUpdate)); }
 bool saveUpdateRecord(const std::vector<std::uint8_t>& bytes) { return replaceFile(kUpdate, bytes); }
 
+setup_mode::Record loadSetupRecord() { return setup_mode::restore(readFile(kSetup)); }
+bool saveSetupRecord(const std::vector<std::uint8_t>& bytes) { return replaceFile(kSetup, bytes); }
+
 std::vector<local_stock::Photo> list() {
     std::vector<local_stock::Photo> photos;
     for (const std::string& name : namesIn(kPhotos)) {
@@ -139,7 +143,7 @@ void tidy() {
     // earlier firmware needed.
     for (const std::string& name : namesIn("/")) {
         const std::string path = "/" + name;
-        if (path == kPhotos || path == kState || path == kUpdate) continue;
+        if (path == kPhotos || path == kState || path == kUpdate || path == kSetup) continue;
         Serial.printf("Deleting %s\n", path.c_str());
         removeAll(path);
     }

@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 #include "canvas.h"
 #include "bitmap_font.h"
 
@@ -27,5 +28,12 @@ std::string fit(const bitmap_font::Font& font, const std::string& text, int maxW
 // be empty.
 void draw(canvas::Canvas& canvas, const bitmap_font::Font& font, const std::string& text,
           const std::string& notice);
+
+// Paints a white panel at the right, on top of the band: a QR code and, under
+// it, lines of text for those who can't scan it. modules: the code row by row,
+// size x size, true for black; none if size is 0. 29 x 29 modules and four short
+// lines fit in both Orientations.
+void drawQr(canvas::Canvas& canvas, const std::vector<bool>& modules, int size,
+            const std::vector<std::string>& lines);
 
 }  // namespace caption_strip

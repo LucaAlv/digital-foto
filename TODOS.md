@@ -77,11 +77,20 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 13. ✅ **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep 30, remove deleted ones, and keep working from the Local Stock when offline (`wake_up`). Everything the Frame remembers is in flash (`frame_state`), so it survives sleep and power loss. The time comes from the check-in. The Wi-Fi, the server and the secret key are flashed separately (see SPECS.md). *Makes the Frame self-running.*
 
-14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. Don't install firmware on a low battery. *Uses the schedule from todo 5.*
+14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. Don't install firmware on a low battery. Until then the Frame always assumes mains, so a power cut of more than an hour that takes the router with it starts Setup Mode on the battery. *Uses the schedule from todo 5.*
 
 ## Phase 5: Remote care
 
-15. **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s (already recognised as `Press::Hold`, but it does nothing yet), or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. The form and the notice are in German. *Lets a visitor fix the Wi-Fi.*
+15. ✅ **Setup Mode.** Hotspot with a Wi-Fi form. Entered by holding ⟳ for 5 s, or automatically after about 1 h without Wi-Fi, while the Slideshow continues. Caption Strip notice with QR code. The form and the notice are in German (see SPECS.md). Still to see on the real Frame with real phones: scanning the QR code, the form opening by itself, joining a new network beside the hotspot, and a power cut while saving. *Lets a visitor fix the Wi-Fi.* Open points from the review:
+    - **See on the real Frame first:** the check-in that proves new details starts right after the hotspot goes off, and doesn't wait if that drops the new Wi-Fi for a moment (`network::checkInOver`). The form would then say that the server doesn't answer, although the details are right.
+    - A protected network chosen without a password is tried anyway, and the form then only says that it didn't work. It could say at once that the password is missing.
+    - A phone that stays on the hotspot keeps the Frame from looking for the old Wi-Fi, without a limit.
+    - A form from an older list of networks comes back without saying that the list has changed.
+    - A Photo that is missing in flash shows as a white picture in Setup Mode, also after a key or a Slideshow change (`Board::draw`). Only a redraw for the notice needs that; otherwise the Photo should be skipped, as outside Setup Mode.
+    - If a redraw was cut short, a hold right afterwards shows the notice on a white picture until the next check, although there are Photos.
+    - The form's 1 KB limit is checked only after the whole form is in memory, and a phone that sends very slowly can hold the page longer than `hotspot::stop()` waits (30 s). Both need the hotspot's password.
+    - If the power goes during the 30 min of a session started by a hold and comes back at night, the panel can flicker once at night when the notice goes, as the clock is only estimated. A check-in first would prevent that if the Wi-Fi works (`checkNow` in `setup_session.cpp`).
+    - While the Frame looks for the old Wi-Fi beside the hotspot, the form can also be reached from that Wi-Fi for a moment.
 
 16. ✅ **Firmware updates over Wi-Fi.** Nightly check at 3:00, install into the second slot, roll back if the new version doesn't boot and reach the server (see SPECS.md). Tested on the real Frame on 2026-12-19 against a server on the laptop: a good update, versions that crash, hang and can't reach the server, the limit of three tries, and power cuts during the download and the trial. Still to see once the Worker is deployed: an update over https from the real server, at 3:00 by itself. *Must work before the Frame is handed over.*
 
