@@ -7,19 +7,28 @@
 #include "check_in.h"
 #include "frame_state.h"
 #include "local_stock.h"
+#include "schedule.h"
 
 // One wake-up from start to sleep: carry out a press, check in, fill the Local
 // Stock, change the picture.
 namespace wake_up {
+
+// Todo 14 tells mains from battery.
+constexpr schedule::Power kPower = schedule::Power::Mains;
 
 struct KeyPress {
     button_press::Button button;
     button_press::Press press;
 };
 
+// Whether to redraw the Photo on the panel because the notice on it changes.
+enum class NoticeRedraw { None, Now, WhenAllowed /* by day */ };
+
 struct Wake {
     bool powerOn = false;           // power came back, or somebody pressed reset
     std::optional<KeyPress> press;  // the key that woke the Frame
+    NoticeRedraw redrawNotice = NoticeRedraw::None;
+    bool checkNow = false;  // even if no check is due
 };
 
 enum class Download {
@@ -45,6 +54,8 @@ public:
     // Draws a stocked Photo; the panel is done when this returns. False if the
     // panel still shows the old picture.
     virtual bool draw(const button_action::Drawing& drawing) = 0;
+    // The same without any Photo, for a notice on an empty panel.
+    virtual bool drawBlank(canvas::Orientation orientation) = 0;
     // The press that woke the Frame has been carried out.
     virtual void pressDone() = 0;
 

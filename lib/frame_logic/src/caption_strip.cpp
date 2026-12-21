@@ -1,9 +1,13 @@
 #include "caption_strip.h"
+#include <algorithm>
+#include "strip_font.h"
 
 namespace caption_strip {
 
 namespace {
 constexpr int kMargin = 16;  // left and right, and between text and notice
+constexpr int kModulePixels = 5;
+constexpr int kQuietZone = 4 * kModulePixels;  // white around a QR code
 const std::string kEllipsis = "\u2026";
 
 std::string trimmed(const std::string& s) {
@@ -57,6 +61,37 @@ void draw(canvas::Canvas& canvas, const bitmap_font::Font& font, const std::stri
     }
     bitmap_font::drawText(canvas, font, kMargin, baseline, fit(font, text, textEnd - kMargin),
                    canvas::Colour::Black);
+}
+
+void drawQr(canvas::Canvas& canvas, const std::vector<bool>& modules, int size,
+            const std::vector<std::string>& lines) {
+    const bitmap_font::Font& font = bitmap_font::kStripFont;
+    const int lineHeight = font.ascent + font.descent;
+    const int codeSize = size * kModulePixels + 2 * kQuietZone;
+    int width = codeSize;
+    for (const std::string& line : lines) {
+        width = std::max(width, bitmap_font::textWidth(font, line) + 2 * kQuietZone);
+    }
+    const int height =
+        codeSize + (lines.empty() ? 0 : static_cast<int>(lines.size()) * lineHeight + kQuietZone);
+    const int left = canvas.width() - width;
+    const int top = canvas.height() - kHeight - height;
+    canvas.fillRect(left, top, width, height, canvas::Colour::White);
+
+    for (int row = 0; row < size; ++row) {
+        for (int column = 0; column < size; ++column) {
+            if (!modules[row * size + column]) continue;
+            canvas.fillRect(left + kQuietZone + column * kModulePixels,
+                            top + kQuietZone + row * kModulePixels, kModulePixels, kModulePixels,
+                            canvas::Colour::Black);
+        }
+    }
+    int baseline = top + codeSize + font.ascent;
+    for (const std::string& line : lines) {
+        bitmap_font::drawText(canvas, font, left + kQuietZone, baseline, line,
+                              canvas::Colour::Black);
+        baseline += lineHeight;
+    }
 }
 
 }  // namespace caption_strip
