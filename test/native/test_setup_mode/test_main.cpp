@@ -232,6 +232,16 @@ void test_a_session_opened_by_a_hold_ends_after_half_an_hour() {
     TEST_ASSERT_FALSE(record.active);
 }
 
+// Without power the clock stands still, and no server tells the time in Setup Mode.
+void test_after_a_power_cut_a_session_opened_by_a_hold_lasts_half_an_hour_at_most() {
+    Record record = holdSession(kMorning);
+    const std::int64_t estimated = kMorning - 8 * kHour;
+    TEST_ASSERT_TRUE(wake(record, estimated, WifiOutcome::NotTried) == Change::None);
+
+    TEST_ASSERT_TRUE(wake(record, estimated + 30 * kMinute, WifiOutcome::NotTried) ==
+                     Change::Ended);
+}
+
 void test_a_sent_form_gives_the_visitor_another_half_hour() {
     Record record = holdSession(kMorning);
     setup_mode::onSubmitted(record, kMorning + 20 * kMinute);
@@ -461,6 +471,7 @@ int main() {
     RUN_TEST(test_the_old_wifi_coming_back_ends_only_a_session_that_started_by_itself);
     RUN_TEST(test_a_session_that_started_by_itself_goes_on_until_the_wifi_is_back);
     RUN_TEST(test_a_session_opened_by_a_hold_ends_after_half_an_hour);
+    RUN_TEST(test_after_a_power_cut_a_session_opened_by_a_hold_lasts_half_an_hour_at_most);
     RUN_TEST(test_a_sent_form_gives_the_visitor_another_half_hour);
     RUN_TEST(test_it_tells_how_long_a_session_opened_by_a_hold_still_lasts);
     RUN_TEST(test_after_a_hold_ends_it_the_wifi_must_be_gone_for_another_hour);

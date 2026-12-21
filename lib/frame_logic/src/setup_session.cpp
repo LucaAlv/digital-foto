@@ -66,7 +66,9 @@ private:
         passSeconds_ = result.seconds;
 
         const std::int64_t now = hardware_.secondsNow();
-        setup_mode::noteWifi(record_, now, result.wifi, result.checkEvery);
+        // Not now: a redraw after the join would put off the next check's hour.
+        setup_mode::noteWifi(record_, result.triedAt, result.wifi, result.checkEvery);
+        takeForm();  // before the time can be up: the visitor was told that it is tried
         const Change change =
             setup_mode::afterWake(record_, now, power_, result.wifi, hardware_.random());
         changed(change, change == Change::Started ? "no Wi-Fi for an hour"
@@ -94,8 +96,10 @@ private:
                 if (!onKey(key)) wake.press = key;
                 return wake;
             }
-            if (const auto details = hardware_.takeSubmitted()) {
-                if (takeOver(*details)) {
+            takeForm();
+            if (submitted_) {
+                const setup_mode::Details details = *std::exchange(submitted_, std::nullopt);
+                if (takeOver(details)) {
                     Wake wake;
                     wake.checkNow = true;
                     return wake;
@@ -115,9 +119,14 @@ private:
         return true;
     }
 
+    void takeForm() {
+        if (!hotspotUp_ || submitted_) return;
+        submitted_ = hardware_.takeSubmitted();
+        if (submitted_) setup_mode::onSubmitted(record_, hardware_.secondsNow());
+    }
+
     // Whether the Frame now uses these details, and Setup Mode is over.
     bool takeOver(const setup_mode::Details& details) {
-        setup_mode::onSubmitted(record_, hardware_.secondsNow());
         const TryResult result = hardware_.tryWifi(details);
         hardware_.feedWatchdog();
         if (result != TryResult::Joined) {
@@ -147,6 +156,7 @@ private:
                       reason);
         if (change == Change::Ended) {
             stopHotspot();
+            submitted_.reset();
             hardware_.setStatus({});
         }
     }
@@ -182,6 +192,7 @@ private:
     std::int64_t passSeconds_ = 1;
     bool hotspotUp_ = false;
     std::optional<std::int64_t> hotspotTriedAt_;
+    std::optional<setup_mode::Details> submitted_;  // not tried yet
 };
 }  // namespace
 

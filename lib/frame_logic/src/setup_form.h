@@ -63,10 +63,11 @@ struct Status {
     std::string error;
 };
 
-// What becomes of a form: details to try, or a status for the visitor.
+// What becomes of a form: details to try, and the new status for the visitor. No
+// status if the form chose from an older list: the last one then stays.
 struct Submission {
     std::optional<setup_mode::Details> details;
-    Status status;
+    std::optional<Status> status;
 };
 Submission read(const NetworkList& list, const Fields& fields);
 

@@ -151,9 +151,9 @@ Submission read(const NetworkList& list, const Fields& fields) {
     const Network* listed = find(list.networks, *name);
     const setup_mode::Details details{*name, listed && listed->open ? "" : fields.password};
     if (const auto error = validate(details.name, details.password)) {
-        return {std::nullopt, {Status::Kind::Invalid, *name, *error}};
+        return {std::nullopt, Status{Status::Kind::Invalid, *name, *error}};
     }
-    return {details, {Status::Kind::Trying, *name, ""}};
+    return {details, Status{Status::Kind::Trying, *name, ""}};
 }
 
 std::string escapeHtml(const std::string& text) {

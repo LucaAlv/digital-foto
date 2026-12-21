@@ -44,6 +44,7 @@ public:
     std::map<std::int64_t, Details> forms;
     // The Wi-Fi, as each pass finds it; NotTried after the last
     std::vector<WifiOutcome> wifi;
+    std::vector<int> redrawSeconds;  // how long each pass draws after its join
     std::int64_t passSeconds = 15 * kMinute;
     bool day = true;
     TryResult joins = TryResult::Joined;
@@ -106,8 +107,10 @@ public:
             setup_mode::onDrawn(record);
         }
         const std::size_t pass = passes.size() - 1;
+        const std::int64_t triedAt = time;
+        if (pass < redrawSeconds.size()) time += redrawSeconds[pass];
         return {passSeconds, pass < wifi.size() ? wifi[pass] : WifiOutcome::NotTried,
-                15 * kMinute};
+                15 * kMinute, triedAt};
     }
     bool startHotspot(const std::string& password) override {
         TEST_ASSERT_FALSE(hotspotUp);
@@ -223,6 +226,23 @@ void test_a_hold_shows_the_notice_at_once_and_then_opens_the_hotspot() {
     TEST_ASSERT_TRUE(frame.passes[0].press.has_value());
     TEST_ASSERT_EQUAL_INT(1, frame.count("hotspot on"));
     TEST_ASSERT_EQUAL_UINT32(10, frame.passwords[0].size());
+}
+
+// The Slideshow's redraw after the first failed check must not make the check an
+// hour later come too early.
+void test_a_redraw_after_the_first_failed_check_does_not_put_the_start_off() {
+    Record record;
+    FakeFrame frame(record);
+    frame.wifi = {WifiOutcome::NotJoined, WifiOutcome::NotJoined};
+    frame.redrawSeconds = {35};
+    frame.run();
+    TEST_ASSERT_FALSE(record.active);
+
+    frame.time = kNoon + kHour;
+    frame.keys = {{kNoon + kHour + 5 * kMinute, kHold}};
+    frame.run();
+
+    TEST_ASSERT_EQUAL_INT(1, frame.count("hotspot on"));
 }
 
 void test_after_an_hour_without_wifi_the_notice_comes_at_once_and_then_the_hotspot() {
@@ -472,11 +492,42 @@ void test_after_a_crash_the_notice_waits_for_the_next_wake_up() {
     TEST_ASSERT_FALSE(record.noticeOnPanel);
 }
 
+// The page has told the visitor that the Frame tries them, and that the notice
+// disappears if they work.
+void test_a_form_sent_during_the_last_redraw_is_still_tried() {
+    Record record = held();
+    FakeFrame frame(record);
+    frame.time = kNoon + 30 * kMinute - 20;
+    frame.wifi = {};
+    frame.redrawSeconds = {0, 35};  // the second pass, for the key
+    frame.keys = {{frame.time + 10, {Button::Next, Press::Short}}};
+    frame.forms = {{frame.time + 20, kNewWifi}};
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_INT(1, frame.count("try Neues WLAN"));
+    TEST_ASSERT_EQUAL_INT(1, frame.count("prove Neues WLAN"));
+}
+
+void test_a_form_is_not_tried_after_somebody_ended_setup_mode() {
+    Record record = held();
+    FakeFrame frame(record);
+    frame.redrawSeconds = {0, 35};
+    frame.keys = {{kNoon + 10, {Button::Next, Press::Short}}, {kNoon + 46, kHold}};
+    frame.forms = {{kNoon + 20, kNewWifi}};
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_INT(0, frame.count("try Neues WLAN"));
+    TEST_ASSERT_FALSE(record.active);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_an_ordinary_wake_up_is_one_pass_and_sleep);
     RUN_TEST(test_it_wakes_in_time_for_the_nightly_update);
     RUN_TEST(test_a_hold_shows_the_notice_at_once_and_then_opens_the_hotspot);
+    RUN_TEST(test_a_redraw_after_the_first_failed_check_does_not_put_the_start_off);
     RUN_TEST(test_after_an_hour_without_wifi_the_notice_comes_at_once_and_then_the_hotspot);
     RUN_TEST(test_the_hotspot_keeps_its_password_after_a_restart);
     RUN_TEST(test_the_slideshow_and_the_keys_go_on);
@@ -493,5 +544,7 @@ int main() {
     RUN_TEST(test_the_end_of_a_session_clears_what_the_form_said);
     RUN_TEST(test_after_a_crash_it_sleeps_before_it_opens_the_hotspot_again);
     RUN_TEST(test_after_a_crash_the_notice_waits_for_the_next_wake_up);
+    RUN_TEST(test_a_form_sent_during_the_last_redraw_is_still_tried);
+    RUN_TEST(test_a_form_is_not_tried_after_somebody_ended_setup_mode);
     return UNITY_END();
 }

@@ -23,6 +23,7 @@ struct Pass {
     std::int64_t seconds;  // until the next one
     setup_mode::WifiOutcome wifi;
     schedule::Seconds checkEvery;
+    std::int64_t triedAt;  // when it began to join, if it tried
 };
 
 // What became of details that joined a network.

@@ -102,6 +102,8 @@ Change afterWake(Record& record, std::int64_t now, schedule::Power power, WifiOu
                           now - record.wifiLostSince >= kLostSeconds;
         return lost ? start(record, now, Entry::WifiLost, random) : Change::None;
     }
+    // After a power cut the estimated clock can be hours behind.
+    record.activeSince = std::min(record.activeSince, now);
     const bool over = record.entry == Entry::WifiLost
                           ? wifi == WifiOutcome::Joined
                           : now - record.activeSince >= kHoldSessionSeconds;

@@ -338,7 +338,8 @@ public:
         Serial.printf("The Wi-Fi: %s\n", wifi == setup_mode::WifiOutcome::Joined      ? "joined"
                                          : wifi == setup_mode::WifiOutcome::NotJoined ? "not joined"
                                                                                       : "not tried");
-        return {seconds, wifi, state_.schedule.checkEveryOnMains};
+        // wake_up sets lastCheck just before it joins.
+        return {seconds, wifi, state_.schedule.checkEveryOnMains, state_.lastCheck};
     }
 
     bool startHotspot(const std::string& password) override { return hotspot::start(password); }
@@ -380,10 +381,10 @@ private:
     Board board_;
 };
 
-// One wake-up, then sleep; in Setup Mode the Frame stays awake. The keys are not read during a redraw or a check-in,
-// so presses then are ignored. The panel starts to flicker at once and the LED
-// stays on until the redraw is done: that is the answer to a press, as the panel
-// can't show an icon quickly.
+// One wake-up, then sleep; in Setup Mode the Frame stays awake. The keys are not
+// read during a redraw or a check-in, so presses then are ignored. The panel
+// starts to flicker at once and the LED stays on until the redraw is done: that is
+// the answer to a press, as the panel can't show an icon quickly.
 void setup() {
     startWatchdog();
     const auto button = keys::begin();

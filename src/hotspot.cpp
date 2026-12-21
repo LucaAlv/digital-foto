@@ -18,7 +18,9 @@ namespace {
 constexpr const char* kPageAddress = "http://192.168.4.1/";
 constexpr int kMostFormBytes = 1024;
 constexpr std::uint32_t kStackBytes = 10 * 1024;
-constexpr std::uint32_t kStopMs = 2000;
+// The core's web server waits up to 10 s for each piece it sends to a phone that
+// is gone. A task deleted meanwhile leaves lwIP a pointer to its stack.
+constexpr std::uint32_t kStopMs = 30 * 1000;
 
 // Shared with the task, which holds the mutex only while it copies.
 std::mutex mutex;
@@ -65,7 +67,7 @@ void takeForm() {
         if (!submitted && !trying) {
             setup_form::Submission sent = setup_form::read(list, fields);
             submitted = std::move(sent.details);
-            status = std::move(sent.status);
+            if (sent.status) status = std::move(*sent.status);
         }
     }
     sendPage();

@@ -911,6 +911,27 @@ void test_a_notice_somebody_waits_for_is_drawn_even_at_night_and_changes_nothing
     TEST_ASSERT_TRUE(after.slideshow.save() == before.slideshow.save());
 }
 
+// The downloads can take minutes, and the form promises the change within two.
+void test_a_notice_somebody_waits_for_comes_before_the_check() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(kMinute);
+    Wake wake = noticed(NoticeRedraw::Now);
+    wake.checkNow = true;
+
+    frame.wakeOnly(wake);
+
+    const auto at = [&](const std::string& start) {
+        return std::find_if(frame.log.begin(), frame.log.end(), [&](const std::string& entry) {
+            return entry.rfind(start, 0) == 0;
+        });
+    };
+    TEST_ASSERT_TRUE(at("check in") != frame.log.end());
+    TEST_ASSERT_TRUE(at("draw") < at("check in"));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+}
+
 void test_a_notice_nobody_waits_for_is_drawn_by_day_only() {
     FakeFrame frame;
     frame.sendUpTo(5);
@@ -1058,6 +1079,7 @@ int main() {
     RUN_TEST(test_a_wake_up_between_checks_leaves_a_waiting_new_photo_alone);
     RUN_TEST(test_after_a_power_loss_without_a_server_the_slideshow_goes_on_by_day);
     RUN_TEST(test_a_notice_somebody_waits_for_is_drawn_even_at_night_and_changes_nothing_else);
+    RUN_TEST(test_a_notice_somebody_waits_for_comes_before_the_check);
     RUN_TEST(test_a_notice_nobody_waits_for_is_drawn_by_day_only);
     RUN_TEST(test_a_redraw_for_another_reason_already_brings_the_notice);
     RUN_TEST(test_the_hold_that_starts_setup_mode_brings_its_notice);

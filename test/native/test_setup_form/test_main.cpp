@@ -119,8 +119,8 @@ void test_a_good_form_gives_the_details_to_try() {
     TEST_ASSERT_TRUE(sent.details.has_value());
     TEST_ASSERT_EQUAL_STRING("Zuhause", sent.details->name.c_str());
     TEST_ASSERT_EQUAL_STRING("geheim123", sent.details->password.c_str());
-    TEST_ASSERT_TRUE(sent.status.kind == Status::Kind::Trying);
-    TEST_ASSERT_EQUAL_STRING("Zuhause", sent.status.name.c_str());
+    TEST_ASSERT_TRUE(sent.status->kind == Status::Kind::Trying);
+    TEST_ASSERT_EQUAL_STRING("Zuhause", sent.status->name.c_str());
 }
 
 void test_a_password_for_an_open_network_is_ignored() {
@@ -134,17 +134,19 @@ void test_a_bad_form_gives_the_error_and_the_name() {
     const auto sent = setup_form::read(kList, fields("other", "Versteckt", "kurz"));
 
     TEST_ASSERT_FALSE(sent.details.has_value());
-    TEST_ASSERT_TRUE(sent.status.kind == Status::Kind::Invalid);
-    TEST_ASSERT_EQUAL_STRING("Versteckt", sent.status.name.c_str());
+    TEST_ASSERT_TRUE(sent.status->kind == Status::Kind::Invalid);
+    TEST_ASSERT_EQUAL_STRING("Versteckt", sent.status->name.c_str());
     TEST_ASSERT_EQUAL_STRING("Das Passwort muss 8 bis 63 Zeichen lang sein.",
-                             sent.status.error.c_str());
+                             sent.status->error.c_str());
 }
 
-void test_a_form_with_an_older_list_just_gives_the_form_again() {
+// The list also changes when the hotspot comes back after a try. The visitor may
+// not have seen yet what became of it.
+void test_a_form_with_an_older_list_leaves_the_status_as_it_is() {
     const auto sent = setup_form::read(kList, fields("0", "", "geheim123", "6"));
 
     TEST_ASSERT_FALSE(sent.details.has_value());
-    TEST_ASSERT_TRUE(sent.status.kind == Status::Kind::None);
+    TEST_ASSERT_FALSE(sent.status.has_value());
 }
 
 // --- The page ---
@@ -266,13 +268,13 @@ void test_every_status_has_its_own_text() {
 
 void test_an_invalid_form_keeps_the_name_but_never_the_password() {
     const auto typed = setup_form::read(kList, fields("other", "Mein \"Netz\"", "zu&kurz"));
-    const std::string page = setup_form::page(kList, typed.status);
+    const std::string page = setup_form::page(kList, *typed.status);
     TEST_ASSERT_TRUE(has(page, "value=\"Mein &quot;Netz&quot;\""));
     TEST_ASSERT_TRUE(has(page, "value=\"other\" checked"));
     TEST_ASSERT_FALSE(has(page, "kurz"));
 
     const auto chosen = setup_form::read(kList, fields("0", "", "zu&kurz"));
-    const std::string again = setup_form::page(kList, chosen.status);
+    const std::string again = setup_form::page(kList, *chosen.status);
     TEST_ASSERT_TRUE(has(again, "value=\"0\" checked"));
     TEST_ASSERT_EQUAL_INT(1, count(again, " checked"));
 }
@@ -314,7 +316,7 @@ void test_dump_the_pages() {
     write("trying", list, about(Status::Kind::Trying, "FRITZ!Box 7590 WX"));
     write("wrong", list, about(Status::Kind::WrongPassword, "FRITZ!Box 7590 WX"));
     write("invalid", list,
-          setup_form::read(list, {"1", "other", "Oma \"Keller\"", "kurz"}).status);
+          *setup_form::read(list, {"1", "other", "Oma \"Keller\"", "kurz"}).status);
 }
 
 int main() {
@@ -330,7 +332,7 @@ int main() {
     RUN_TEST(test_a_good_form_gives_the_details_to_try);
     RUN_TEST(test_a_password_for_an_open_network_is_ignored);
     RUN_TEST(test_a_bad_form_gives_the_error_and_the_name);
-    RUN_TEST(test_a_form_with_an_older_list_just_gives_the_form_again);
+    RUN_TEST(test_a_form_with_an_older_list_leaves_the_status_as_it_is);
     RUN_TEST(test_the_page_is_german_utf8_and_made_for_phones);
     RUN_TEST(test_the_page_needs_nothing_from_elsewhere);
     RUN_TEST(test_the_page_goes_from_the_heading_to_the_button);

@@ -17,9 +17,16 @@ public:
         estimateClock();
         if (wake.press) carryOut(*wake.press);
         const bool check = isCheckDue(wake);
+        // Somebody waits for this one, and the downloads can take minutes.
+        if (!drew_ && wake.redrawNotice == NoticeRedraw::Now) {
+            if (isChangeDue(wake, /*checked=*/false)) drawNext();
+            if (!drew_) redrawNotice();
+        }
         if (check) checkIn();
         if (isChangeDue(wake, check)) drawNext();
-        if (!drew_ && mayDrawNotice(wake.redrawNotice)) redrawNotice();
+        if (!drew_ && wake.redrawNotice == NoticeRedraw::WhenAllowed && planWake().mayRedraw) {
+            redrawNotice();
+        }
         save();
         return secondsToSleep();
     }
@@ -65,11 +72,6 @@ private:
         if (wake.press) return false;  // leave the Photo somebody just picked
         return plan.changeSlideshow ||
                (checked && state_.slideshow.hasNewPhoto(stockedIds()));
-    }
-
-    bool mayDrawNotice(NoticeRedraw redraw) {
-        return redraw == NoticeRedraw::Now ||
-               (redraw == NoticeRedraw::WhenAllowed && planWake().mayRedraw);
     }
 
     std::int64_t secondsToSleep() {
