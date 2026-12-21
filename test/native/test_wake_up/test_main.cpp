@@ -951,6 +951,38 @@ void test_a_notice_nobody_waits_for_is_drawn_by_day_only() {
     TEST_ASSERT_TRUE(frame.panel == panel);
 }
 
+// Unplugged at 21:15 and plugged in the next morning where it knows no Wi-Fi. It
+// thinks that it is night, but nobody can use the hotspot without the notice.
+void test_with_an_estimated_clock_a_notice_does_not_wait_for_the_morning() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.time = kNoon + 9 * kHour + 15 * kMinute;
+    frame.wakeOnly(kPowerOn);
+    const auto panel = frame.panel;
+    frame.losePower(13 * kHour);
+    frame.serverUp = false;
+    for (int i = 0; i < 4; ++i) frame.wake(i == 0 ? kPowerOn : kTimer);
+    TEST_ASSERT_FALSE(frame.clockTrue);
+
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == panel);
+}
+
+void test_a_power_cut_at_night_draws_no_notice_once_the_server_told_the_time() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.time = kNoon + 9 * kHour + 15 * kMinute;
+    frame.wakeOnly(kPowerOn);
+    frame.losePower(4 * kHour);
+
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed, kPowerOn));
+
+    TEST_ASSERT_TRUE(frame.clockTrue);
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+}
+
 void test_a_redraw_for_another_reason_already_brings_the_notice() {
     FakeFrame frame;
     frame.sendUpTo(5);
@@ -1081,6 +1113,8 @@ int main() {
     RUN_TEST(test_a_notice_somebody_waits_for_is_drawn_even_at_night_and_changes_nothing_else);
     RUN_TEST(test_a_notice_somebody_waits_for_comes_before_the_check);
     RUN_TEST(test_a_notice_nobody_waits_for_is_drawn_by_day_only);
+    RUN_TEST(test_with_an_estimated_clock_a_notice_does_not_wait_for_the_morning);
+    RUN_TEST(test_a_power_cut_at_night_draws_no_notice_once_the_server_told_the_time);
     RUN_TEST(test_a_redraw_for_another_reason_already_brings_the_notice);
     RUN_TEST(test_the_hold_that_starts_setup_mode_brings_its_notice);
     RUN_TEST(test_a_notice_on_an_empty_panel_gets_a_blank_picture);

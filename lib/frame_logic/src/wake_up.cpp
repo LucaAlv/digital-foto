@@ -24,7 +24,7 @@ public:
         }
         if (check) checkIn();
         if (isChangeDue(wake, check)) drawNext();
-        if (!drew_ && wake.redrawNotice == NoticeRedraw::WhenAllowed && planWake().mayRedraw) {
+        if (!drew_ && wake.redrawNotice == NoticeRedraw::WhenAllowed && mayRedrawNotice()) {
             redrawNotice();
         }
         save();
@@ -59,6 +59,10 @@ private:
         if (hardware_.isClockTrue()) return planWake().check;
         return wake.powerOn || hardware_.now() >= nextAttempt();
     }
+
+    // With an estimated clock the night may be hours off, and until the notice is
+    // there, nobody can see the hotspot's password.
+    bool mayRedrawNotice() { return !hardware_.isClockTrue() || planWake().mayRedraw; }
 
     // Whether the Frame changes the picture by itself. A New Photo comes with a
     // check, so several of them appear one interval apart.
