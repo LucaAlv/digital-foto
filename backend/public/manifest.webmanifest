@@ -1,7 +1,8 @@
 {
-  "name": "Digital Foto",
+  "name": "Digitaler Bilderrahmen",
+  "lang": "de",
   "short_name": "Foto",
-  "description": "Send Photos to the Frame.",
+  "description": "Fotos an den Rahmen senden.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

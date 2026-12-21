@@ -104,7 +104,7 @@ describe("Sending from the Upload Page", () => {
     };
 
     const first = await sendAll([photo], { ...options, fetch: losingTheReply });
-    expect(first.outcomes).toEqual([{ status: "failed", reason: "No connection" }]);
+    expect(first.outcomes).toEqual([{ status: "failed", reason: "Keine Verbindung" }]);
     const second = await sendAll([photo], { ...options, fetch: toWorker });
 
     expect(second.outcomes).toEqual([{ status: "sent", id: 1 }]);
@@ -137,8 +137,17 @@ describe("Settings from the Upload Page", () => {
   });
 
   it("are refused with a reason the page can show", async () => {
-    const result = await saveSettings({ ...defaults, checkEveryMinutes: 1 }, password, toWorker);
-    expect(result).toEqual({ status: "failed", reason: expect.stringContaining("checkEveryMinutes") });
+    const refused = { ...defaults, checkEveryMinutes: 1 };
+    expect(await saveSettings(refused, password, toWorker)).toEqual({ status: "failed", reason: "Abgelehnt. Sag Luca Bescheid" });
+
+    // The Worker's own reason stays English, for developers: refused for this, and nothing else.
+    const raw = await toWorker("/api/settings", {
+      method: "PUT",
+      headers: { authorization: `Bearer ${password}`, "content-type": "application/json" },
+      body: JSON.stringify(refused),
+    });
+    expect(raw.status).toBe(400);
+    expect(await raw.text()).toContain("checkEveryMinutes");
   });
 
   it("stay as they were with a wrong password", async () => {

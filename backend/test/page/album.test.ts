@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { deletePhoto, frameStatusLine, loadAlbum, loadCrop, previewLoader, restorePhoto, trashLine } from "../../public/js/album.js";
+import {
+  changeLabel,
+  deletePhoto,
+  frameStatusLine,
+  loadAlbum,
+  loadCrop,
+  previewLoader,
+  restorePhoto,
+  sentOn,
+  trashLine,
+} from "../../public/js/album.js";
+
+// The page is typed without Node, and only a test here sets the time zone.
+declare const process: { env: Record<string, string | undefined> };
 
 // Stands in for the Worker: answers by path, and records each request.
 function fakeWorker(answers: Record<string, () => Response | Promise<Response>>) {
@@ -40,11 +53,11 @@ describe("Opening All Photos", () => {
     expect(await loadAlbum("x", answering(() => new Response("", { status: 401 })))).toEqual({ status: "wrong password" });
     expect(await loadAlbum("x", answering(() => Promise.reject(new TypeError("Load failed"))))).toEqual({
       status: "failed",
-      reason: "No connection",
+      reason: "Keine Verbindung",
     });
     expect(await loadAlbum("x", answering(() => new Response("<html>", { status: 500 })))).toEqual({
       status: "failed",
-      reason: "Something went wrong",
+      reason: "Etwas ist schiefgelaufen",
     });
   });
 });
@@ -59,8 +72,17 @@ describe("Deleting and restoring", () => {
     expect(await restorePhoto(12, "x", worker.fetch)).toEqual({ status: "ok" });
     expect(await restorePhoto(99, "x", worker.fetch)).toEqual({
       status: "failed",
-      reason: "This Photo is no longer there",
+      reason: "Dieses Foto ist nicht mehr da",
     });
+  });
+
+  it("says a refusal in German, not with the Worker's reason", async () => {
+    const refuse = () => new Response("that is not a Photo id", { status: 400 });
+    const worker = fakeWorker({ "DELETE /api/photos/12": refuse, "POST /api/photos/12/restore": refuse });
+    const refused = { status: "failed", reason: "Abgelehnt. Sag Luca Bescheid" };
+
+    expect(await deletePhoto(12, "x", worker.fetch)).toEqual(refused);
+    expect(await restorePhoto(12, "x", worker.fetch)).toEqual(refused);
   });
 });
 
@@ -137,41 +159,68 @@ describe("The Frame Status line", () => {
     frameStatusLine({ power, showing, lastCheckIn: NOW - secondsAgo }, album, NOW);
 
   it("reads as in PRODUCT.md", () => {
-    expect(line(12 * 60, 12)).toBe("Frame last checked in 12 min ago · on mains power · showing: Christmas at home");
+    expect(line(12 * 60, 12)).toBe("Der Rahmen hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Christmas at home");
   });
 
   it("says whose Photo it is when it has no Caption, and finds deleted ones", () => {
-    expect(line(60, 13, "battery")).toBe("Frame last checked in 1 min ago · on battery · showing: a Photo from Anna");
-    expect(line(60, 11)).toContain("showing: Oops");
+    expect(line(60, 13, "battery")).toBe("Der Rahmen hat sich vor 1 Min. gemeldet · mit Akku · zeigt: ein Foto von Anna");
+    expect(line(60, 11)).toContain("zeigt: Oops");
   });
 
   it("leaves out a Photo it doesn't know", () => {
-    expect(line(60, 99)).toBe("Frame last checked in 1 min ago · on mains power");
+    expect(line(60, 99)).toBe("Der Rahmen hat sich vor 1 Min. gemeldet · am Stromnetz");
   });
 
   it("picks a unit that reads well", () => {
-    const when = (seconds: number) => /checked in (.*?) ·/.exec(line(seconds))?.[1];
-    expect(when(-5)).toBe("just now"); // the phone's clock is behind
-    expect(when(59)).toBe("just now");
-    expect(when(59 * 60)).toBe("59 min ago");
-    expect(when(60 * 60)).toBe("1 hour ago");
-    expect(when(23.9 * 3600)).toBe("23 hours ago");
-    expect(when(24 * 3600)).toBe("1 day ago");
-    expect(when(9 * 86400)).toBe("9 days ago");
+    const when = (seconds: number) => /sich (.*?) gemeldet/.exec(line(seconds))?.[1];
+    expect(when(-5)).toBe("gerade eben"); // the phone's clock is behind
+    expect(when(59)).toBe("gerade eben");
+    expect(when(59 * 60)).toBe("vor 59 Min.");
+    expect(when(60 * 60)).toBe("vor 1 Stunde");
+    expect(when(23.9 * 3600)).toBe("vor 23 Stunden");
+    expect(when(24 * 3600)).toBe("vor 1 Tag");
+    expect(when(9 * 86400)).toBe("vor 9 Tagen");
   });
 
   it("says when the Frame has never checked in", () => {
-    expect(frameStatusLine(null, album, NOW)).toBe("The Frame hasn't checked in yet");
+    expect(frameStatusLine(null, album, NOW)).toBe("Der Rahmen hat sich noch nicht gemeldet");
   });
 });
 
 describe("How long a deleted Photo is kept", () => {
   const DAY = 86400;
   it("counts down from 30 days", () => {
-    expect(trashLine({ deleted: 0 }, 60)).toBe("Gone for good in 30 days");
-    expect(trashLine({ deleted: 5 }, 0)).toBe("Gone for good in 30 days"); // the phone's clock is behind
-    expect(trashLine({ deleted: 0 }, 28.5 * DAY)).toBe("Gone for good in 2 days");
-    expect(trashLine({ deleted: 0 }, 29.5 * DAY)).toBe("Gone for good in 1 day");
-    expect(trashLine({ deleted: 0 }, 30.2 * DAY)).toBe("Gone for good today"); // until the nightly clean-up
+    expect(trashLine({ deleted: 0 }, 60)).toBe("in 30 Tagen endgültig gelöscht");
+    expect(trashLine({ deleted: 5 }, 0)).toBe("in 30 Tagen endgültig gelöscht"); // the phone's clock is behind
+    expect(trashLine({ deleted: 0 }, 28.5 * DAY)).toBe("in 2 Tagen endgültig gelöscht");
+    expect(trashLine({ deleted: 0 }, 29.5 * DAY)).toBe("in 1 Tag endgültig gelöscht");
+    expect(trashLine({ deleted: 0 }, 30.2 * DAY)).toBe("heute endgültig gelöscht"); // until the nightly clean-up
+  });
+});
+
+describe("When a Photo was sent", () => {
+  const noon = new Date(2026, 11, 24, 12).getTime() / 1000;
+
+  it("is a German date", () => {
+    expect(sentOn(noon)).toBe("24. Dez. 2026");
+  });
+
+  it("is the day on the phone, also just after midnight", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Europe/Berlin"; // ahead of UTC, where it is still the 23rd
+    try {
+      expect(sentOn(new Date(2026, 11, 24, 0, 30).getTime() / 1000)).toBe("24. Dez. 2026");
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+});
+
+describe("What a screen reader says for a card's button", () => {
+  it("names the Photo first and the action last, always with the date", () => {
+    const christmasAtHome = { ...christmas, caption: "Weihnachten zu Hause" };
+    expect(changeLabel(christmasAtHome, "24. Dez. 2026", "delete")).toBe("„Weihnachten zu Hause“ vom 24. Dez. 2026 löschen");
+    expect(changeLabel(noCaption, "24. Dez. 2026", "restore")).toBe("Foto von Anna vom 24. Dez. 2026 wiederherstellen");
   });
 });

@@ -20,8 +20,8 @@ async function ask(method, path, password, send) {
   const res = await send(path, { method, headers: { authorization: bearer(password) } });
   if (res.ok) return { status: "ok", res };
   if (res.status === 401) return { status: "wrong password" };
-  if (res.status === 404) return { status: "failed", reason: "This Photo is no longer there" };
-  return { status: "failed", reason: await reasonFor(res) };
+  if (res.status === 404) return { status: "failed", reason: "Dieses Foto ist nicht mehr da" };
+  return { status: "failed", reason: reasonFor(res) };
 }
 
 // The connection can drop before the answer or in the middle of it.
@@ -30,7 +30,7 @@ async function orNoConnection(request) {
   try {
     return await request();
   } catch {
-    return { status: "failed", reason: "No connection" };
+    return { status: "failed", reason: "Keine Verbindung" };
   }
 }
 
@@ -113,20 +113,20 @@ export const deletePhoto = (id, password, send = fetch) => change("DELETE", `/ap
 export const restorePhoto = (id, password, send = fetch) => change("POST", `/api/photos/${id}/restore`, password, send);
 
 /**
- * "Frame last checked in 12 min ago · on mains power · showing: Christmas at home"
+ * "Der Rahmen hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Weihnachten zu Hause"
  * @param {FrameStatus | null} frame
  * @param {{ photos: Photo[], trash: Photo[] }} album where the Photo it shows is looked up
  * @param {number} now Unix seconds
  */
 export function frameStatusLine(frame, album, now) {
-  if (!frame) return "The Frame hasn't checked in yet";
+  if (!frame) return "Der Rahmen hat sich noch nicht gemeldet";
   const parts = [
-    `Frame last checked in ${ago(now - frame.lastCheckIn)}`,
-    frame.power === "mains" ? "on mains power" : "on battery",
+    `Der Rahmen hat sich ${ago(now - frame.lastCheckIn)} gemeldet`,
+    frame.power === "mains" ? "am Stromnetz" : "mit Akku",
   ];
   // A deleted Photo stays on the Frame until its next redraw.
   const photo = [...album.photos, ...album.trash].find(({ id }) => id === frame.showing);
-  if (photo) parts.push(`showing: ${photo.caption || `a Photo from ${photo.from}`}`);
+  if (photo) parts.push(`zeigt: ${photo.caption || `ein Foto von ${photo.from}`}`);
   return parts.join(" · ");
 }
 
@@ -135,10 +135,10 @@ function ago(seconds) {
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  if (minutes < 1) return "just now";
-  if (hours < 1) return `${minutes} min ago`;
-  if (days < 1) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
-  return `${days} ${days === 1 ? "day" : "days"} ago`;
+  if (minutes < 1) return "gerade eben";
+  if (hours < 1) return `vor ${minutes} Min.`;
+  if (days < 1) return `vor ${hours} ${hours === 1 ? "Stunde" : "Stunden"}`;
+  return `vor ${days} ${days === 1 ? "Tag" : "Tagen"}`;
 }
 
 const TRASH_DAYS = 30; // the Worker's clean-up (src/photos.ts)
@@ -147,5 +147,22 @@ const TRASH_DAYS = 30; // the Worker's clean-up (src/photos.ts)
 export function trashLine(photo, now) {
   const age = Math.max(0, now - photo.deleted); // the phone's clock may be behind
   const days = Math.ceil(TRASH_DAYS - age / 86_400);
-  return days < 1 ? "Gone for good today" : `Gone for good in ${days} ${days === 1 ? "day" : "days"}`;
+  return days < 1 ? "heute endgültig gelöscht" : `in ${days} ${days === 1 ? "Tag" : "Tagen"} endgültig gelöscht`;
+}
+
+/** The day on this phone: "24. Dez. 2026". @param {number} seconds Unix seconds */
+export function sentOn(seconds) {
+  return new Date(seconds * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/**
+ * What a screen reader says for a card's button. The date is always in it,
+ * because one shared Caption gives many cards the same words.
+ * @param {Pick<Photo, "from" | "caption">} photo
+ * @param {string} sentOnText what sentOn gave for it
+ * @param {"delete" | "restore"} action
+ */
+export function changeLabel(photo, sentOnText, action) {
+  const name = photo.caption ? `„${photo.caption}“` : `Foto von ${photo.from}`;
+  return `${name} vom ${sentOnText} ${action === "delete" ? "löschen" : "wiederherstellen"}`;
 }
