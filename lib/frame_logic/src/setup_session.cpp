@@ -40,6 +40,9 @@ public:
             const Change change = pass(wake);
             if (crashed_) break;
             wake = {};
+            // The old Wi-Fi is back, and was only joined beside the hotspot. The check
+            // also tells the time before the notice goes.
+            wake.checkNow = change == Change::Ended && record_.entry == setup_mode::Entry::WifiLost;
             if (change != Change::None) continue;  // for the notice
             if (!record_.active) break;
             wake = serve();

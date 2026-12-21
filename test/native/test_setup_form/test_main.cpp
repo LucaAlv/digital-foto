@@ -219,6 +219,15 @@ void test_every_network_is_a_choice_inside_its_label() {
     TEST_ASSERT_FALSE(has(page, " checked"));
 }
 
+// The names hotspot.cpp reads. A password under another name would arrive empty
+// and look like an open network.
+void test_the_form_sends_what_the_frame_reads() {
+    const std::string page = setup_form::page(kList, {});
+    TEST_ASSERT_TRUE(has(page, "<form method=\"post\" action=\"/\">"));
+    TEST_ASSERT_TRUE(has(page, "type=\"text\" name=\"other\""));
+    TEST_ASSERT_TRUE(has(page, "type=\"text\" name=\"password\""));
+}
+
 void test_only_open_networks_say_that_they_need_no_password() {
     const std::string page = setup_form::page(kList, {});
     TEST_ASSERT_EQUAL_INT(1, count(page, "(ohne Passwort)"));
@@ -337,6 +346,7 @@ int main() {
     RUN_TEST(test_the_page_needs_nothing_from_elsewhere);
     RUN_TEST(test_the_page_goes_from_the_heading_to_the_button);
     RUN_TEST(test_every_network_is_a_choice_inside_its_label);
+    RUN_TEST(test_the_form_sends_what_the_frame_reads);
     RUN_TEST(test_only_open_networks_say_that_they_need_no_password);
     RUN_TEST(test_an_empty_list_says_what_to_do);
     RUN_TEST(test_phones_leave_what_is_typed_alone);

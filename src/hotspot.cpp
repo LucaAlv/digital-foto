@@ -111,6 +111,8 @@ void scan() {
     WiFi.scanDelete();
     const std::lock_guard<std::mutex> lock(mutex);
     list.networks = setup_form::networks(std::move(found));
+    // A page from before a restart must not pass for one with this list.
+    if (list.version == 0) list.version = esp_random();
     ++list.version;
 }
 }  // namespace

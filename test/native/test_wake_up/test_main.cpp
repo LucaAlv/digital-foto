@@ -937,6 +937,8 @@ void test_a_notice_nobody_waits_for_is_drawn_by_day_only() {
     frame.sendUpTo(5);
     frame.wakeOnly(kPowerOn);
     frame.pass(14 * kHour);
+    frame.wakeOnly(noticed(NoticeRedraw::Soon));
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
     frame.wake(noticed(NoticeRedraw::WhenAllowed));
     TEST_ASSERT_EQUAL_INT(0, frame.draws());
 
@@ -964,7 +966,10 @@ void test_with_an_estimated_clock_a_notice_does_not_wait_for_the_morning() {
     for (int i = 0; i < 4; ++i) frame.wake(i == 0 ? kPowerOn : kTimer);
     TEST_ASSERT_FALSE(frame.clockTrue);
 
-    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed));  // removing it can wait
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+
+    frame.wakeOnly(noticed(NoticeRedraw::Soon));
 
     TEST_ASSERT_EQUAL_INT(1, frame.draws());
     TEST_ASSERT_TRUE(frame.panel == panel);
@@ -977,7 +982,7 @@ void test_a_power_cut_at_night_draws_no_notice_once_the_server_told_the_time() {
     frame.wakeOnly(kPowerOn);
     frame.losePower(4 * kHour);
 
-    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed, kPowerOn));
+    frame.wakeOnly(noticed(NoticeRedraw::Soon, kPowerOn));
 
     TEST_ASSERT_TRUE(frame.clockTrue);
     TEST_ASSERT_EQUAL_INT(0, frame.draws());

@@ -22,7 +22,12 @@ struct KeyPress {
 };
 
 // Whether to redraw the Photo on the panel because the notice on it changes.
-enum class NoticeRedraw { None, Now, WhenAllowed /* by day, or while the clock is an estimate */ };
+enum class NoticeRedraw {
+    None,
+    Now,
+    Soon,         // by day, or while the clock is only an estimate
+    WhenAllowed,  // by day
+};
 
 struct Wake {
     bool powerOn = false;           // power came back, or somebody pressed reset

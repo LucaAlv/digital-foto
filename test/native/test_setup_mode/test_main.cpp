@@ -291,12 +291,12 @@ void test_an_hour_without_wifi_does_not_take_over_a_session_opened_by_a_hold() {
 }
 
 void test_new_wifi_details_that_work_end_it_and_the_lost_hour() {
-    Record record = lostWifiSession(kMorning);
+    for (Record record : {lostWifiSession(kMorning), holdSession(kMorning)}) {
+        TEST_ASSERT_TRUE(setup_mode::onNewWifiJoined(record) == Change::Ended);
 
-    TEST_ASSERT_TRUE(setup_mode::onNewWifiJoined(record) == Change::Ended);
-
-    TEST_ASSERT_FALSE(record.active);
-    TEST_ASSERT_TRUE(record.wifiLostSince == 0);
+        TEST_ASSERT_FALSE(record.active);
+        TEST_ASSERT_TRUE(record.wifiLostSince == 0);
+    }
 }
 
 void test_it_survives_one_crash_but_not_two() {
@@ -337,11 +337,20 @@ void test_the_password_is_10_characters_that_are_easy_to_tell_apart() {
                      std::string::npos);
 }
 
-void test_every_random_word_changes_the_password() {
+// 5 bits for each of the 10 characters: 20 from the first word, 15 from the others.
+void test_each_character_has_random_bits_of_its_own() {
     const std::string password = setup_mode::makePassword({0, 0, 0});
-    TEST_ASSERT_TRUE(password != setup_mode::makePassword({1, 0, 0}));
-    TEST_ASSERT_TRUE(password != setup_mode::makePassword({0, 1, 0}));
-    TEST_ASSERT_TRUE(password != setup_mode::makePassword({0, 0, 1}));
+    const int bits[] = {20, 15, 15};
+    for (int word = 0; word < 3; ++word) {
+        for (int bit = 0; bit < bits[word]; ++bit) {
+            setup_mode::Random random{0, 0, 0};
+            random[word] = 1u << bit;
+            const std::string other = setup_mode::makePassword(random);
+            int different = 0;
+            for (std::size_t i = 0; i < password.size(); ++i) different += password[i] != other[i];
+            TEST_ASSERT_EQUAL_INT(1, different);
+        }
+    }
 }
 
 void test_the_password_stays_the_same_until_the_session_ends() {
@@ -380,9 +389,9 @@ void test_the_notice_comes_at_once_after_a_hold_and_goes_at_once_after_another()
     TEST_ASSERT_TRUE(redraws(record, true, NoticeRedraw::None));
 }
 
-void test_a_notice_nobody_waits_for_is_drawn_when_allowed() {
+void test_a_notice_nobody_waits_for_comes_sooner_than_it_goes() {
     Record record = lostWifiSession(kMorning);
-    TEST_ASSERT_TRUE(redraws(record, /*byPerson=*/false, NoticeRedraw::WhenAllowed));
+    TEST_ASSERT_TRUE(redraws(record, /*byPerson=*/false, NoticeRedraw::Soon));
     setup_mode::onDrawn(record);
     TEST_ASSERT_TRUE(redraws(record, false, NoticeRedraw::None));
 
@@ -481,10 +490,10 @@ int main() {
     RUN_TEST(test_a_new_session_may_crash_once_again);
     RUN_TEST(test_a_crash_outside_setup_mode_does_not_count);
     RUN_TEST(test_the_password_is_10_characters_that_are_easy_to_tell_apart);
-    RUN_TEST(test_every_random_word_changes_the_password);
+    RUN_TEST(test_each_character_has_random_bits_of_its_own);
     RUN_TEST(test_the_password_stays_the_same_until_the_session_ends);
     RUN_TEST(test_the_notice_comes_at_once_after_a_hold_and_goes_at_once_after_another);
-    RUN_TEST(test_a_notice_nobody_waits_for_is_drawn_when_allowed);
+    RUN_TEST(test_a_notice_nobody_waits_for_comes_sooner_than_it_goes);
     RUN_TEST(test_a_new_session_replaces_the_notice_of_an_earlier_one);
     RUN_TEST(test_the_notice_says_who_can_help_or_what_the_visitor_does);
     RUN_TEST(test_the_notices_fit_in_the_strip_in_portrait);

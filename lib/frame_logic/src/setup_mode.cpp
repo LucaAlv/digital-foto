@@ -137,7 +137,9 @@ wake_up::NoticeRedraw noticeRedraw(const Record& record, bool byPerson) {
     using wake_up::NoticeRedraw;
     const bool right = record.active == record.noticeOnPanel && !(record.active && record.noticeIsOld);
     if (right) return NoticeRedraw::None;
-    return byPerson ? NoticeRedraw::Now : NoticeRedraw::WhenAllowed;
+    if (byPerson) return NoticeRedraw::Now;
+    // Until the notice is there, nobody can see the hotspot's password.
+    return record.active ? NoticeRedraw::Soon : NoticeRedraw::WhenAllowed;
 }
 
 void onDrawn(Record& record) {

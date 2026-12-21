@@ -102,7 +102,7 @@ public:
         log.push_back("pass");
         passes.push_back(wake);
         if (wake.redrawNotice == NoticeRedraw::Now ||
-            (wake.redrawNotice == NoticeRedraw::WhenAllowed && day)) {
+            (wake.redrawNotice != NoticeRedraw::None && day)) {
             time += 35;
             setup_mode::onDrawn(record);
         }
@@ -258,7 +258,7 @@ void test_after_an_hour_without_wifi_the_notice_comes_at_once_and_then_the_hotsp
     frame.run(wake);
 
     TEST_ASSERT_TRUE(isPlain(frame.passes[1]));
-    TEST_ASSERT_TRUE(frame.passes[1].redrawNotice == NoticeRedraw::WhenAllowed);
+    TEST_ASSERT_TRUE(frame.passes[1].redrawNotice == NoticeRedraw::Soon);
     TEST_ASSERT_TRUE(frame.hotspotTries[0] < kNoon + 2 * kMinute);
 }
 
@@ -306,6 +306,28 @@ void test_an_update_waits_until_setup_mode_ends() {
     TEST_ASSERT_TRUE(sleep == 1);
 }
 
+void test_an_update_that_is_due_does_not_keep_waking_a_session_without_a_time_limit() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.updateIn = 0;
+    frame.keys = {{kNoon + 20 * kMinute, kHold}};
+
+    frame.run();
+
+    TEST_ASSERT_TRUE(frame.passes.size() < 6);  // not one pass every second
+}
+
+// It looks for networks again, and a key held during the redraw doesn't count.
+void test_after_every_pass_it_starts_serving_afresh() {
+    Record record = held();
+    FakeFrame frame(record);
+    frame.keys = {{kNoon + kMinute, {Button::Next, Press::Short}}, {kNoon + 2 * kMinute, kHold}};
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_INT(2, frame.count("serve"));
+}
+
 void test_a_hotspot_that_does_not_start_is_tried_again_every_minute() {
     Record record = held();
     FakeFrame frame(record);
@@ -350,6 +372,19 @@ void test_the_old_wifi_coming_back_removes_the_notice_by_day() {
     TEST_ASSERT_TRUE(frame.passes[2].redrawNotice == NoticeRedraw::WhenAllowed);
 }
 
+// In Setup Mode the Frame only joins it. After a power cut the server also has to
+// tell the time before the notice goes, or that could be in the middle of the night.
+void test_the_old_wifi_coming_back_is_used_for_a_check_in_at_once() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.wifi = {WifiOutcome::Joined};
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_UINT32(2, frame.passes.size());
+    TEST_ASSERT_TRUE(frame.passes[1].checkNow);
+}
+
 void test_at_night_it_sleeps_and_removes_the_notice_later() {
     Record record = lost();
     FakeFrame frame(record);
@@ -365,6 +400,19 @@ void test_at_night_it_sleeps_and_removes_the_notice_later() {
     TEST_ASSERT_EQUAL_UINT32(1, morning.passes.size());
     TEST_ASSERT_TRUE(morning.passes[0].redrawNotice == NoticeRedraw::WhenAllowed);
     TEST_ASSERT_FALSE(record.noticeOnPanel);
+}
+
+// Somebody waited for the notice, but nobody waits for its removal.
+void test_a_session_whose_time_is_up_at_night_keeps_its_notice_until_the_morning() {
+    Record record;
+    FakeFrame frame(record);
+    frame.day = false;
+
+    frame.run(woken(kHold));
+
+    TEST_ASSERT_FALSE(record.active);
+    TEST_ASSERT_TRUE(frame.passes.back().redrawNotice == NoticeRedraw::WhenAllowed);
+    TEST_ASSERT_TRUE(record.noticeOnPanel);
 }
 
 void test_a_session_opened_by_a_hold_ends_when_its_time_is_up() {
@@ -532,10 +580,14 @@ int main() {
     RUN_TEST(test_the_hotspot_keeps_its_password_after_a_restart);
     RUN_TEST(test_the_slideshow_and_the_keys_go_on);
     RUN_TEST(test_an_update_waits_until_setup_mode_ends);
+    RUN_TEST(test_an_update_that_is_due_does_not_keep_waking_a_session_without_a_time_limit);
+    RUN_TEST(test_after_every_pass_it_starts_serving_afresh);
     RUN_TEST(test_a_hotspot_that_does_not_start_is_tried_again_every_minute);
     RUN_TEST(test_a_hold_stops_the_hotspot_first_and_removes_the_notice_at_once);
     RUN_TEST(test_the_old_wifi_coming_back_removes_the_notice_by_day);
+    RUN_TEST(test_the_old_wifi_coming_back_is_used_for_a_check_in_at_once);
     RUN_TEST(test_at_night_it_sleeps_and_removes_the_notice_later);
+    RUN_TEST(test_a_session_whose_time_is_up_at_night_keeps_its_notice_until_the_morning);
     RUN_TEST(test_a_session_opened_by_a_hold_ends_when_its_time_is_up);
     RUN_TEST(test_details_that_work_are_saved_and_checked_in_with);
     RUN_TEST(test_a_failed_join_says_why_and_the_hotspot_stays);
