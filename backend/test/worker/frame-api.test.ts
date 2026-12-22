@@ -189,7 +189,7 @@ describe("Frame Status", () => {
   it("is unknown before the Frame first checks in", async () => {
     const res = await getFrameStatus();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: null });
+    expect(await res.json()).toEqual({ frame: { id: "nord", name: "Oma & Opa Nord" }, status: null });
   });
 
   it("is what the Frame reported at its last check-in, with the time", async () => {

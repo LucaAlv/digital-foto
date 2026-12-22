@@ -1,8 +1,13 @@
 """python3 -m unittest discover tools"""
 import csv
 import io
+import pathlib
+import tempfile
 import unittest
-from flash_settings import nvs_csv, read_settings
+from unittest import mock
+import flash_settings
+from flash_settings import nvs_csv, read_settings, settings_path
+from upload_data import ROOT
 
 GOOD = """
 [frame]
@@ -54,6 +59,39 @@ class FlashSettings(unittest.TestCase):
                         "https://foto.example/api", "http://192.168.1.20:port"]:
             with self.subTest(address), self.assertRaisesRegex(ValueError, "server"):
                 read_settings(GOOD.replace("https://foto.example.workers.dev", address))
+
+
+class SettingsPath(unittest.TestCase):
+    def test_without_an_argument_it_is_settings_ini(self):
+        self.assertEqual(settings_path([]), ROOT / "settings.ini")
+
+    def test_each_frame_can_have_a_file_of_its_own(self):
+        self.assertEqual(settings_path(["settings-sued.ini"]), pathlib.Path("settings-sued.ini"))
+
+    def test_more_than_one_file_is_refused(self):
+        with self.assertRaises(SystemExit):
+            settings_path(["settings-nord.ini", "settings-sued.ini"])
+
+    def test_the_file_named_is_the_one_flashed(self):
+        # Otherwise a Frame would silently get another Frame's key.
+        built = []
+
+        def generator(command, **_):
+            built.append(pathlib.Path(command[-3]).read_text(encoding="utf-8"))
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "settings-sued.ini"
+            path.write_text(GOOD.replace("0123abcd", "key-of-sued"), encoding="utf-8")
+            with mock.patch("sys.argv", ["flash_settings.py", str(path)]), \
+                    mock.patch("subprocess.run", generator), \
+                    mock.patch("builtins.print"), \
+                    mock.patch.object(flash_settings, "wait_for_port", return_value="port"), \
+                    mock.patch.object(flash_settings, "esptool") as esptool:
+                flash_settings.main()
+
+        self.assertEqual(len(built), 1)
+        self.assertIn("frame_key,data,string,key-of-sued", built[0])
+        esptool.assert_called_once()
 
 
 if __name__ == "__main__":

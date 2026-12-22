@@ -5,7 +5,7 @@
 // The inks and compare charts unless named.
 //
 // The server is the one in settings.ini unless given. Asks for the family
-// password. Sending the same chart again replaces it. Delete them afterwards in All
+// password, which also picks the Frame the charts go to. Sending the same chart again replaces it. Delete them afterwards in All
 // Photos, or the Slideshow keeps showing them.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

@@ -1,2 +1,3 @@
-FRAME_KEY=local-frame-key
-FAMILY_PASSWORD=local-family-password
+# Copy to .dev.vars for `wrangler dev`. One local Frame; the shape is the
+# FRAMES secret's (README.md, "Frames").
+FRAMES='[{"id":"local","name":"Local Frame","key":"local-frame-key","password":"local-family-password"}]'

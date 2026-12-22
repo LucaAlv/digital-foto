@@ -4,4 +4,6 @@
 .vscode/launch.json
 .vscode/ipch
 data/
-settings.ini
+# They hold secrets: settings.ini, or one file per Frame (settings-nord.ini).
+settings*.ini
+!settings.example.ini

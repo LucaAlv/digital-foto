@@ -1,6 +1,6 @@
-import { hasBearer, hasPassword } from "./auth";
 import { currentFirmware, getFirmware } from "./firmware";
 import { loadFrameStatus, readFrameReport, saveFrameStatus } from "./frame-status";
+import { type Frame, frameBucket, frameWithKey, frameWithPassword, readFrames } from "./frames";
 import {
   addPhoto,
   cleanUp,
@@ -17,26 +17,36 @@ import { loadSettings, readSettings, saveSettings, scheduleFor } from "./setting
 
 const unauthorized = () => new Response("Unauthorized", { status: 401 });
 
-// The answer for anyone without the family password, or null for a Family
-// Member. Every try counts, right or wrong: if only wrong ones did, a guesser
-// over the limit would still find out when a guess is right.
-async function refuseStranger(req: Request, env: Env): Promise<Response | null> {
+// The Frame whose family password the request carries, or the answer for
+// anyone without one. Every try counts, right or wrong: if only wrong ones did,
+// a guesser over the limit would still find out when a guess is right. The
+// limit is per address, whichever Frame the password is for.
+async function familyFrame(req: Request, env: Env, frames: Frame[]): Promise<Frame | Response> {
   const address = req.headers.get("cf-connecting-ip") ?? "unknown";
   const { success } = await env.PASSWORD_TRIES.limit({ key: address });
   if (!success) return new Response("Too many requests", { status: 429, headers: { "retry-after": "60" } });
-  return hasPassword(req, env.FAMILY_PASSWORD) ? null : unauthorized();
+  return frameWithPassword(req, frames) ?? unauthorized();
 }
 
 export default {
   async fetch(req, env): Promise<Response> {
     const url = new URL(req.url);
+    const frames = readFrames(env.FRAMES);
+    // Nobody gets in, but not with a 401: that makes the Upload Page forget
+    // the password, which is still right.
+    if (typeof frames === "string") {
+      console.error(`FRAMES is unusable: ${frames}`);
+      return new Response("Service unavailable", { status: 503 });
+    }
 
     if (req.method === "POST" && url.pathname === "/api/frame/check-in") {
-      if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
+      const frame = frameWithKey(req, frames);
+      if (!frame) return unauthorized();
+      const bucket = frameBucket(env.PHOTOS, frame.id);
       const report = readFrameReport(await req.json().catch(() => null));
       if (!report) return new Response("Expected { power, showing, firmware? }", { status: 400 });
-      await saveFrameStatus(env.PHOTOS, report);
-      const [photos, settings] = await Promise.all([listPhotos(env.PHOTOS), loadSettings(env.PHOTOS)]);
+      await saveFrameStatus(bucket, report);
+      const [photos, settings] = await Promise.all([listPhotos(bucket), loadSettings(bucket)]);
       return Response.json({
         photos,
         schedule: scheduleFor(settings),
@@ -46,29 +56,32 @@ export default {
 
     const cropRoute = /^\/api\/frame\/photos\/(\d+)\/(landscape|portrait)$/.exec(url.pathname);
     if (req.method === "GET" && cropRoute) {
-      if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
-      const body = await getCrop(env.PHOTOS, Number(cropRoute[1]), cropRoute[2] as Orientation);
+      const frame = frameWithKey(req, frames);
+      if (!frame) return unauthorized();
+      const body = await getCrop(frameBucket(env.PHOTOS, frame.id), Number(cropRoute[1]), cropRoute[2] as Orientation);
       if (!body) return new Response("Not found", { status: 404 });
       return new Response(body, { headers: { "content-type": "application/octet-stream" } });
     }
 
     if (req.method === "GET" && url.pathname === "/api/frame/firmware") {
-      if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
+      // The firmware is the same for every Frame, and so is where it is kept.
+      if (!frameWithKey(req, frames)) return unauthorized();
       const firmware = await currentFirmware(env.PHOTOS);
       return firmware ? Response.json(firmware) : new Response("Not found", { status: 404 });
     }
 
     const firmwareRoute = /^\/api\/frame\/firmware\/([0-9a-f]{64})$/.exec(url.pathname);
     if (req.method === "GET" && firmwareRoute) {
-      if (!hasBearer(req, env.FRAME_KEY)) return unauthorized();
+      if (!frameWithKey(req, frames)) return unauthorized();
       const body = await getFirmware(env.PHOTOS, firmwareRoute[1]!);
       if (!body) return new Response("Not found", { status: 404 });
       return new Response(body, { headers: { "content-type": "application/octet-stream" } });
     }
 
     if (req.method === "POST" && url.pathname === "/api/photos") {
-      const refusal = await refuseStranger(req, env);
-      if (refusal) return refusal;
+      const frame = await familyFrame(req, env, frames);
+      if (frame instanceof Response) return frame;
+      const bucket = frameBucket(env.PHOTOS, frame.id);
       // Refused before it is read: reading it could take all the memory there is.
       if (Number(req.headers.get("content-length")) > MAX_FORM_BYTES) {
         return new Response(ORIGINAL_TOO_LARGE, { status: 400 });
@@ -77,61 +90,85 @@ export default {
       if (!form) return new Response("Expected a multipart form", { status: 400 });
       const photo = await readSentPhoto(form);
       if (typeof photo === "string") return new Response(photo, { status: 400 });
-      const id = await addPhoto(env.PHOTOS, photo);
+      const id = await addPhoto(bucket, photo);
       return Response.json({ id }, { status: 201 });
     }
 
     if (req.method === "GET" && url.pathname === "/api/photos") {
-      const refusal = await refuseStranger(req, env);
-      if (refusal) return refusal;
-      const { photos, trash } = await loadAlbum(env.PHOTOS);
+      const frame = await familyFrame(req, env, frames);
+      if (frame instanceof Response) return frame;
+      const bucket = frameBucket(env.PHOTOS, frame.id);
+      const { photos, trash } = await loadAlbum(bucket);
       return Response.json({ photos: photos.reverse(), trash: trash.reverse() });
     }
 
     const previewRoute = /^\/api\/photos\/(\d+)\/(landscape|portrait)$/.exec(url.pathname);
     if (req.method === "GET" && previewRoute) {
-      const refusal = await refuseStranger(req, env);
-      if (refusal) return refusal;
-      const body = await getCrop(env.PHOTOS, Number(previewRoute[1]), previewRoute[2] as Orientation);
+      const frame = await familyFrame(req, env, frames);
+      if (frame instanceof Response) return frame;
+      const bucket = frameBucket(env.PHOTOS, frame.id);
+      const body = await getCrop(bucket, Number(previewRoute[1]), previewRoute[2] as Orientation);
       if (!body) return new Response("Not found", { status: 404 });
       // Kept by the phone, so looking through All Photos again loads little. The
-      // page adds ?v=<version>, so other Crops are another address.
+      // page adds ?v=<version>, so other Crops are another address. Every Frame
+      // has a Photo 1, so a phone with two passwords keeps one copy for each.
       return new Response(body, {
-        headers: { "content-type": "application/octet-stream", "cache-control": "private, max-age=86400" },
+        headers: {
+          "content-type": "application/octet-stream",
+          "cache-control": "private, max-age=86400",
+          vary: "authorization",
+        },
       });
     }
 
     const photoRoute = /^\/api\/photos\/(\d+)(\/restore)?$/.exec(url.pathname);
     if (photoRoute && req.method === (photoRoute[2] ? "POST" : "DELETE")) {
-      const refusal = await refuseStranger(req, env);
-      if (refusal) return refusal;
+      const frame = await familyFrame(req, env, frames);
+      if (frame instanceof Response) return frame;
+      const bucket = frameBucket(env.PHOTOS, frame.id);
       const change = photoRoute[2] ? restorePhoto : deletePhoto;
-      const found = await change(env.PHOTOS, Number(photoRoute[1]));
+      const found = await change(bucket, Number(photoRoute[1]));
       return found ? new Response(null, { status: 204 }) : new Response("Not found", { status: 404 });
     }
 
     if (req.method === "GET" && url.pathname === "/api/frame-status") {
-      const refusal = await refuseStranger(req, env);
-      if (refusal) return refusal;
-      return Response.json({ status: await loadFrameStatus(env.PHOTOS) });
+      const frame = await familyFrame(req, env, frames);
+      if (frame instanceof Response) return frame;
+      const bucket = frameBucket(env.PHOTOS, frame.id);
+      return Response.json({ frame: { id: frame.id, name: frame.name }, status: await loadFrameStatus(bucket) });
     }
 
     if (url.pathname === "/api/settings" && (req.method === "GET" || req.method === "PUT")) {
-      const refusal = await refuseStranger(req, env);
-      if (refusal) return refusal;
-      if (req.method === "GET") return Response.json(await loadSettings(env.PHOTOS));
+      const frame = await familyFrame(req, env, frames);
+      if (frame instanceof Response) return frame;
+      const bucket = frameBucket(env.PHOTOS, frame.id);
+      if (req.method === "GET") return Response.json(await loadSettings(bucket));
       const settings = readSettings(await req.json().catch(() => null));
       if (typeof settings === "string") return new Response(settings, { status: 400 });
-      await saveSettings(env.PHOTOS, settings);
+      await saveSettings(bucket, settings);
       return new Response(null, { status: 204 });
     }
 
     return new Response("Not found", { status: 404 });
   },
 
-  // Once a day (triggers in wrangler.jsonc).
+  // Once a day (triggers in wrangler.jsonc), for every Frame. One that fails
+  // doesn't stop the others; the run still fails afterwards, so it is seen.
   async scheduled(controller, env): Promise<void> {
-    await cleanUp(env.PHOTOS, controller.scheduledTime);
+    const frames = readFrames(env.FRAMES);
+    if (typeof frames === "string") throw new Error(`FRAMES is unusable: ${frames}`);
+    const failed: unknown[] = [];
+    const failedIds: string[] = [];
+    for (const { id } of frames) {
+      try {
+        await cleanUp(frameBucket(env.PHOTOS, id), controller.scheduledTime);
+      } catch (error) {
+        console.error(`The clean-up failed for ${id}:`, error);
+        failed.push(error);
+        failedIds.push(id);
+      }
+    }
+    if (failed.length) throw new AggregateError(failed, `The clean-up failed for ${failedIds.join(", ")}`);
   },
 } satisfies ExportedHandler<Env>;
 

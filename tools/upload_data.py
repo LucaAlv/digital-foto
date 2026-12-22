@@ -52,6 +52,8 @@ def wait_for_port():
     while not ports:
         time.sleep(0.5)
         ports = glob.glob("/dev/cu.usbmodem*")
+    if len(ports) > 1:  # one Frame's settings must never end up in another
+        sys.exit("Several Frames are connected; unplug all but one")
     return ports[0]
 
 

@@ -1,6 +1,7 @@
 """python3 -m unittest discover tools"""
 import unittest
-from upload_data import partition, used_parts
+from unittest import mock
+from upload_data import partition, used_parts, wait_for_port
 
 BLOCK = 4096
 BLANK = b"\xff" * BLOCK
@@ -28,6 +29,19 @@ class Partition(unittest.TestCase):
             "spiffs,   data, spiffs,   0x410000, 0xBE0000\n"
         )
         self.assertEqual(partition(table, "spiffs"), (0x410000, 0xBE0000))
+
+
+class WaitForPort(unittest.TestCase):
+    def test_the_one_frame_plugged_in_is_used(self):
+        with mock.patch("glob.glob", return_value=["/dev/cu.usbmodem101"]):
+            self.assertEqual(wait_for_port(), "/dev/cu.usbmodem101")
+
+    def test_several_frames_plugged_in_are_refused(self):
+        # One Frame's settings must never be written into another.
+        ports = ["/dev/cu.usbmodem101", "/dev/cu.usbmodem201"]
+        with mock.patch("glob.glob", return_value=ports), \
+                self.assertRaisesRegex(SystemExit, "Several Frames are connected; unplug all but one"):
+            wait_for_port()
 
 
 if __name__ == "__main__":

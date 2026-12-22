@@ -1,6 +1,8 @@
 # Backend API
 
-The Worker in [`backend/`](../backend/) is the only way in to the Photos. Every request carries a bearer token: the Frame's secret key for `/api/frame/*`, the family password for everything else. The password is sent percent-encoded (`encodeURIComponent`), since a header can't carry every character; the Frame's key is sent as it is. A wrong or missing token gets `401`. More than 100 requests a minute with the family password from one address, right or wrong, get `429`.
+The Worker in [`backend/`](../backend/) is the only way in to the Photos. Every request carries a bearer token: the Frame's secret key for `/api/frame/*`, the family password for everything else. The password is sent percent-encoded (`encodeURIComponent`), since a header can't carry every character; the Frame's key is sent as it is. A wrong or missing token gets `401`. More than 100 requests a minute with a family password from one address, right or wrong and whichever Frame it is for, get `429`.
+
+**The token picks the Frame.** One Worker serves several Frames (ADR 0004), each with its own key, family password, Photos, trash, Settings and Frame Status. Every key and password belongs to exactly one Frame, so the paths below are the same for all of them, and a request only ever sees the Frame its token belongs to: another Frame's Photo is `404`, as if it didn't exist. A Frame's key is no family password and the other way round. The Frames are the Worker secret `FRAMES` ([backend/README.md](../backend/README.md)). If it is unusable, every request to `/api/` gets `503` (never `401`, so no phone forgets its password) and the reason goes to the Worker's log.
 
 ## For the Frame
 
@@ -69,6 +71,8 @@ The firmware the Frame should run: the one published last with `tools/publish_fi
 
 That version's `firmware.bin` as `application/octet-stream`, or `404`. Older versions stay available.
 
+The firmware is the same for every Frame, so both firmware routes take any Frame's key.
+
 ## For the Upload Page
 
 ### `POST /api/photos`
@@ -98,7 +102,7 @@ All Photos and the trash, both **newest first**. Times are Unix seconds.
 
 ### `GET /api/photos/{id}/{landscape|portrait}`
 
-The same bytes the Frame gets, for the preview; also for a Photo in the trash. The phone may keep them for a day, so the Upload Page adds `?v=<version>`, which the Worker ignores. Each counts towards the 100 requests a minute, so the Upload Page loads 12 at a time.
+The same bytes the Frame gets, for the preview; also for a Photo in the trash. The phone may keep them for a day, so the Upload Page adds `?v=<version>`, which the Worker ignores. Every Frame has a Photo 1, so the reply carries `Vary: authorization`: a phone that knows two passwords keeps each Frame's copy apart. Each counts towards the 100 requests a minute, so the Upload Page loads 12 at a time.
 
 ### `DELETE /api/photos/{id}`
 
@@ -110,11 +114,16 @@ Takes it out again. `204`, also if it wasn't in the trash, or `404` if it is gon
 
 ### `GET /api/frame-status`
 
-`{ "status": null }` before the first check-in, otherwise:
+The Frame the password belongs to, and its Frame Status. `status` is `null` before the first check-in, otherwise:
 
 ```json
-{ "status": { "power": "battery", "showing": 12, "firmware": "9e94…", "lastCheckIn": 1797500000 } }
+{
+  "frame": { "id": "nord", "name": "Oma & Opa Nord" },
+  "status": { "power": "battery", "showing": 12, "firmware": "9e94…", "lastCheckIn": 1797500000 }
+}
 ```
+
+`frame` is the Frame's entry in `FRAMES`: `id` never changes, `name` is for the page. The Upload Page also calls this to check a password when it is typed in.
 
 `lastCheckIn` is Unix seconds. `firmware` is `null`, or missing, if the Frame didn't report it. The Upload Page doesn't show it.
 
@@ -145,7 +154,7 @@ The Upload Page offers only some of these (`public/js/settings.js`). Two people 
 
 ## Storage
 
-One private R2 bucket:
+One private R2 bucket. Everything of a Frame is under `frames/<id>/`, with `<id>` from `FRAMES`; only the firmware is shared, under `firmware/`. So a Frame's Photo 12 is at `frames/nord/photos/0000000012/original`. Within `frames/<id>/`:
 
 | Key | What |
 |---|---|
@@ -156,8 +165,13 @@ One private R2 bucket:
 | `uploads/<upload key>` | the id given to that upload |
 | `next-photo-id` | the next id, advanced with a conditional write so two uploads at once never share an id |
 | `frame-status.json` | the last Frame Status |
-| `firmware/<version>.bin` | a published firmware |
-| `firmware/current.json` | the version the Frame should run, and its size; written after its file |
 | `settings.json` | the family's settings; missing or unusable, the defaults apply |
 
-Once a day (`triggers` in `wrangler.jsonc`) a clean-up removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days.
+Shared, at the top of the bucket:
+
+| Key | What |
+|---|---|
+| `firmware/<version>.bin` | a published firmware |
+| `firmware/current.json` | the version the Frames should run, and its size; written after its file |
+
+Once a day (`triggers` in `wrangler.jsonc`) a clean-up goes through every Frame in `FRAMES`. For each it removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days. A Frame it can't clean up doesn't stop the others; the run is reported as failed afterwards, naming that Frame.
