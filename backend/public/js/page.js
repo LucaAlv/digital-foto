@@ -5,7 +5,7 @@
 import { setUpAlbum } from "./album-screen.js";
 import { defaultBox, moveBox, zoomBox } from "./crop-box.js";
 import { decodePhoto } from "./decode.js";
-import { cardLines, isThrough, keepChoice, locked, newDelivery, sendingText, sendPlan, sendToFrames, summaryOf } from "./deliver.js";
+import { cardLines, isThrough, keepChoice, locked, newDelivery, sendingText, sendPlan, sendToFrames, sentPlan, summaryOf } from "./deliver.js";
 import { $, cloneCard } from "./dom.js";
 import { DecoderUnavailable } from "./heic.js";
 import {
@@ -56,7 +56,7 @@ const chosen = new Set();
 let plan;
 /** The send under way. @type {{ plan: SendPlan, now: import("./deliver.js").Now | null } | null} */
 let sending = null;
-/** The last send, for the summary. @type {SendPlan | null} */
+/** The last send, for the summary. @type {import("./deliver.js").SentPlan | null} */
 let done = null;
 // Photos are prepared one at a time: each holds a large working copy briefly.
 let preparing = Promise.resolve();
@@ -452,7 +452,7 @@ $("[data-action=send-all]").addEventListener("click", async () => {
 
   awake?.release().catch(() => {});
   sending = null;
-  done = sent;
+  done = sentPlan(sent);
   for (const { password } of refused) if (password !== null) forgetPassword(storage, password);
   if (!keepChoice(sent.items)) chosen.clear();
   dropThrough();

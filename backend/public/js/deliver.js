@@ -30,7 +30,7 @@ import { sendAll, sentSummary, sizeWarning, whatHappensNext } from "./send.js";
 /** @returns {Delivery} */
 export const newDelivery = () => ({ targets: null, arrived: new Set(), failed: new Map() });
 
-/** Its Frames, Caption and Crops stand, so every Frame gets the same. @param {Item} item */
+/** Its Frames, Caption and Crops stand, so every Frame gets the same. @param {Pick<Item, "delivery">} item */
 export const locked = (item) => item.delivery.arrived.size > 0;
 
 /**
@@ -220,16 +220,35 @@ export function cardLines(item, frames, chosen, now) {
 export const sendingText = (now, several) => (now && several ? `Wird an „${now.frame.name}“ gesendet…` : "");
 
 /**
+ * What the summary needs of a plan that was carried out.
+ * @typedef {object} SentPlan
+ * @property {Pick<Item, "delivery">[]} items
+ * @property {{ frame: KnownFrame, items: Pick<Item, "delivery">[] }[]} deliveries
+ * @property {boolean} several
+ */
+
+/**
+ * Lets go of the Photos: it is kept until the next send, and their cards hold a
+ * lot of canvas memory (MAX_BATCH in send.js).
+ * @param {SendPlan} plan @returns {SentPlan}
+ */
+export function sentPlan({ items, deliveries, several }) {
+  /** @param {Item} item */
+  const only = ({ delivery }) => ({ delivery });
+  return { items: items.map(only), deliveries: deliveries.map(({ frame, items }) => ({ frame, items: items.map(only) })), several };
+}
+
+/**
  * What the footer says after a send. Worked out from what the phone knows now,
  * so a password typed in since, or a Frame removed since, is taken into account.
- * @param {SendPlan} plan the one that was carried out @param {KnownFrame[]} frames
+ * @param {SentPlan} plan the one that was carried out @param {KnownFrame[]} frames
  * @returns {{ lines: string[], next: string }}
  */
 export function summaryOf({ items, deliveries, several }, frames) {
   if (!several) {
     const sent = items.filter(locked).length;
     return {
-      lines: [sentSummary(sent, items.filter((item) => item.delivery.failed.size > 0).length)],
+      lines: [sentSummary(sent, items.filter((item) => !locked(item) && item.delivery.failed.size > 0).length)],
       next: whatHappensNext(sent),
     };
   }

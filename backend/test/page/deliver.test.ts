@@ -8,6 +8,7 @@ import {
   sendingText,
   sendPlan,
   sendToFrames,
+  sentPlan,
   summaryOf,
   targetsOf,
 } from "../../public/js/deliver.js";
@@ -358,6 +359,13 @@ describe("The summary after a send", () => {
     expect(summaryOf(plan, [without(nord)])).toEqual({ lines: ["1 Foto gesendet."], next: NORD_WAITS });
   });
 
+  it("doesn't count a Photo as failed that arrived after failing on a Frame removed since", async () => {
+    const item = photo("a");
+    await send([item], both, chose(sued), fakeWorker({ birnbaum: ["offline"] }));
+    const { plan } = await send([item], [nord], nobody);
+    expect(summaryOf(plan, [nord])).toEqual({ lines: ["1 Foto gesendet."], next: NORD_WAITS });
+  });
+
   it("is one sentence when every Photo reached the same Frames", async () => {
     const three = await send([photo("a"), photo("b"), photo("c")], both, chose(nord, sued));
     expect(summaryOf(three.plan, both)).toEqual({
@@ -400,6 +408,20 @@ describe("The summary after a send", () => {
   it("offers no retry for a Frame that was removed from the phone", async () => {
     const { plan } = await send([photo("a")], both, chose(nord, sued), fakeWorker({ birnbaum: ["offline"] }));
     expect(summaryOf(plan, [nord])).toEqual({ lines: ["Oma & Opa Nord: 1 gesendet"], next: NORD_WAITS });
+  });
+
+  // Up to 30 cards, each with about 3 MB of canvas, would stay in memory otherwise.
+  it("needs nothing of the Photos themselves, so their cards can go", async () => {
+    const worker = fakeWorker({ birnbaum: ["sent", "offline"] });
+    const { plan } = await send([photo("a"), photo("b")], both, chose(nord, sued), worker);
+    const kept = sentPlan(plan);
+    for (const item of [...kept.items, ...kept.deliveries.flatMap(({ items }) => items)]) {
+      expect(Object.keys(item)).toEqual(["delivery"]);
+    }
+    expect(summaryOf(kept, both)).toEqual({
+      lines: ["Oma & Opa Nord: 2 gesendet", "Oma & Opa Süd: 1 gesendet, 1 nicht"],
+      next: ONLY_THE_REST,
+    });
   });
 
   it("announces each Frame's start on a phone with several", async () => {
