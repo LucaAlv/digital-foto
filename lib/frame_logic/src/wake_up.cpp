@@ -5,9 +5,6 @@
 namespace wake_up {
 
 namespace {
-// Todo 14 tells mains from battery.
-constexpr schedule::Power kPower = schedule::Power::Mains;
-
 class Run {
 public:
     Run(frame_state::State& state, Hardware& hardware)
@@ -20,8 +17,14 @@ public:
         estimateClock();
         if (wake.press) carryOut(*wake.press);
         const bool check = isCheckDue(wake);
+        // Somebody waits for this one, and the downloads can take minutes.
+        if (!drew_ && wake.redrawNotice == NoticeRedraw::Now) {
+            if (isChangeDue(wake, /*checked=*/false)) drawNext();
+            if (!drew_) redrawNotice();
+        }
         if (check) checkIn();
         if (isChangeDue(wake, check)) drawNext();
+        if (!drew_ && mayRedrawNotice(wake.redrawNotice)) redrawNotice();
         save();
         return secondsToSleep();
     }
@@ -50,8 +53,17 @@ private:
     }
 
     bool isCheckDue(const Wake& wake) {
+        if (wake.checkNow) return true;
         if (hardware_.isClockTrue()) return planWake().check;
         return wake.powerOn || hardware_.now() >= nextAttempt();
+    }
+
+    // For a notice that nobody waits for. With an estimated clock the night may be
+    // hours off.
+    bool mayRedrawNotice(NoticeRedraw redraw) {
+        if (redraw == NoticeRedraw::Soon && !hardware_.isClockTrue()) return true;
+        return (redraw == NoticeRedraw::Soon || redraw == NoticeRedraw::WhenAllowed) &&
+               planWake().mayRedraw;
     }
 
     // Whether the Frame changes the picture by itself. A New Photo comes with a
@@ -118,6 +130,17 @@ private:
         }
     }
 
+    // Draws the shown Photo again, for the notice only.
+    void redrawNotice() {
+        if (!state_.onPanel) {
+            hardware_.drawBlank(state_.orientation);
+            return;
+        }
+        const std::int64_t lastChangeBefore = state_.lastChange;
+        draw({*state_.onPanel, state_.orientation}, Slideshow(state_.slideshow));
+        state_.lastChange = lastChangeBefore;
+    }
+
     bool draw(const button_action::Drawing& drawing, const Slideshow& before) {
         // If the power goes during the redraw, the panel shows neither picture.
         const std::optional<PhotoId> onPanelBefore = state_.onPanel;
@@ -130,6 +153,7 @@ private:
         }
         state_.onPanel = drawing.photo;
         state_.lastChange = hardware_.now();
+        drew_ = true;
         return true;
     }
 
@@ -212,6 +236,7 @@ private:
 
     frame_state::State& state_;
     Hardware& hardware_;
+    bool drew_ = false;                // on this wake-up
     std::vector<std::uint8_t> saved_;  // what is in flash
     std::vector<local_stock::Photo> stocked_;
 };

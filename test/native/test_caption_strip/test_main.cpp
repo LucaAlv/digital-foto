@@ -1,11 +1,16 @@
 #include <unity.h>
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 #include "canvas.h"
 #include "caption_strip.h"
 #include "crop_format.h"
 #include "bitmap_font.h"
+#include "setup_mode.h"
 #include "strip_font.h"
 
 using canvas::Canvas;
@@ -184,6 +189,179 @@ void test_a_notice_wider_than_the_strip_is_cut_at_its_end() {
     for (int x = 464; x < 480; ++x) TEST_ASSERT_EQUAL(Colour::White, c.get(x, middle));
 }
 
+// --- The QR code's panel ---
+
+static const std::vector<std::string> kLogin = {"WLAN Bilderrahmen", "Passwort:", "mmmmmmmmmm",
+                                                "192.168.4.1"};
+
+// Black modules everywhere, so that its edges show.
+static std::vector<bool> blackModules(int size) { return std::vector<bool>(size * size, true); }
+
+struct Box {
+    int left, top, right, bottom;  // the last pixels inside
+};
+
+// The pixels of this colour above the strip.
+static Box boxOf(const Canvas& c, Colour colour) {
+    Box box{c.width(), c.height(), -1, -1};
+    for (int y = 0; y < c.height() - caption_strip::kHeight; ++y) {
+        for (int x = 0; x < c.width(); ++x) {
+            if (c.get(x, y) != colour) continue;
+            box = {std::min(box.left, x), std::min(box.top, y), std::max(box.right, x),
+                   std::max(box.bottom, y)};
+        }
+    }
+    return box;
+}
+
+static std::vector<std::uint8_t> blueFrame() {
+    return std::vector<std::uint8_t>(crop_format::kBytes, 0xDD);
+}
+
+void test_the_qr_panel_sits_at_the_right_on_top_of_the_strip_in_both_orientations() {
+    for (const Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        auto frame = blueFrame();
+        Canvas c(frame.data(), orientation);
+        caption_strip::drawQr(c, blackModules(29), 29, kLogin);
+
+        // 361 x 377, its bottom on the strip's top.
+        const Box white = boxOf(c, Colour::White);
+        const int stripTop = c.height() - caption_strip::kHeight;
+        TEST_ASSERT_EQUAL_INT(c.width() - 361, white.left);
+        TEST_ASSERT_EQUAL_INT(c.width() - 1, white.right);
+        TEST_ASSERT_EQUAL_INT(stripTop - 377, white.top);
+        TEST_ASSERT_EQUAL_INT(stripTop - 1, white.bottom);
+        TEST_ASSERT_TRUE(white.left >= 0 && white.top >= 0);
+        // Nothing of the picture shows through.
+        for (int y = white.top; y <= white.bottom; ++y) {
+            for (int x = white.left; x <= white.right; ++x) {
+                TEST_ASSERT_NOT_EQUAL(Colour::Blue, c.get(x, y));
+            }
+        }
+    }
+}
+
+void test_the_qr_panel_leaves_the_strip_alone() {
+    auto frame = blueFrame();
+    Canvas c(frame.data(), Orientation::Portrait);
+    caption_strip::drawQr(c, blackModules(29), 29, kLogin);
+
+    for (int y = 800 - caption_strip::kHeight; y < 800; ++y) {
+        for (int x = 0; x < 480; ++x) TEST_ASSERT_EQUAL(Colour::Blue, c.get(x, y));
+    }
+}
+
+// Scanners need four white modules around the code.
+void test_the_qr_code_has_5_pixel_modules_and_a_white_border_of_four() {
+    for (const auto& [size, whole] : {std::pair{29, 185}, std::pair{33, 205}}) {
+        auto frame = blueFrame();
+        Canvas c(frame.data(), Orientation::Landscape);
+        caption_strip::drawQr(c, blackModules(size), size, {});
+
+        const Box white = boxOf(c, Colour::White);
+        const Box black = boxOf(c, Colour::Black);
+        TEST_ASSERT_EQUAL_INT(whole, white.right - white.left + 1);
+        TEST_ASSERT_EQUAL_INT(20, black.left - white.left);
+        TEST_ASSERT_EQUAL_INT(20, black.top - white.top);
+        TEST_ASSERT_EQUAL_INT(size * 5, black.right - black.left + 1);
+        TEST_ASSERT_EQUAL_INT(size * 5, black.bottom - black.top + 1);
+    }
+}
+
+void test_each_module_is_where_the_code_has_it() {
+    auto frame = blueFrame();
+    Canvas c(frame.data(), Orientation::Landscape);
+    std::vector<bool> modules(29 * 29, false);
+    modules[2 * 29 + 7] = true;  // third row, eighth column
+
+    caption_strip::drawQr(c, modules, 29, {});
+
+    const Box white = boxOf(c, Colour::White);
+    const Box black = boxOf(c, Colour::Black);
+    TEST_ASSERT_EQUAL_INT(20 + 7 * 5, black.left - white.left);
+    TEST_ASSERT_EQUAL_INT(20 + 2 * 5, black.top - white.top);
+    TEST_ASSERT_EQUAL_INT(5, black.right - black.left + 1);
+    TEST_ASSERT_EQUAL_INT(5, black.bottom - black.top + 1);
+}
+
+void test_the_login_lines_stand_under_the_code_in_order() {
+    auto frame = blueFrame();
+    Canvas c(frame.data(), Orientation::Landscape);
+    caption_strip::drawQr(c, std::vector<bool>(29 * 29, false), 29, kLogin);
+
+    // The same lines drawn by hand: from the edge of the code, one under another.
+    auto expected = blueFrame();
+    Canvas e(expected.data(), Orientation::Landscape);
+    const auto& font = bitmap_font::kStripFont;
+    const int left = 800 - 361;
+    const int top = 480 - 56 - 377;
+    e.fillRect(left, top, 361, 377, Colour::White);
+    for (int i = 0; i < 4; ++i) {
+        bitmap_font::drawText(e, font, left + 20,
+                              top + 185 + i * (font.ascent + font.descent) + font.ascent,
+                              kLogin[i], Colour::Black);
+    }
+    TEST_ASSERT_TRUE(frame == expected);
+}
+
+void test_without_a_code_the_login_lines_are_still_there() {
+    auto frame = blueFrame();
+    Canvas c(frame.data(), Orientation::Landscape);
+    caption_strip::drawQr(c, {}, 0, kLogin);
+
+    TEST_ASSERT_TRUE(boxOf(c, Colour::Black).right > 0);
+}
+
+// A 24-bit BMP of the canvas, which Preview opens.
+static void writeBmp(const std::string& path, const Canvas& c) {
+    const auto rgb = [](Colour colour) -> std::uint32_t {
+        switch (colour) {
+            case Colour::White: return 0xFFFFFF;
+            case Colour::Green: return 0x258B5E;
+            case Colour::Red: return 0xDE0000;
+            case Colour::Yellow: return 0xFFFD00;
+            case Colour::Blue: return 0x005CD4;
+            case Colour::Black: return 0x000000;
+        }
+        return 0;
+    };
+    std::string bytes = "BM";
+    const auto put = [&](std::uint32_t value, int count) {
+        for (int i = 0; i < count; ++i) bytes += static_cast<char>(value >> (8 * i));
+    };
+    const int size = c.width() * c.height() * 3;  // both widths are multiples of 4
+    put(54 + size, 4), put(0, 4), put(54, 4);     // the file's header
+    put(40, 4), put(c.width(), 4), put(c.height(), 4), put(1, 2), put(24, 2);
+    put(0, 4), put(size, 4), put(0, 16);
+    for (int y = c.height() - 1; y >= 0; --y) {
+        for (int x = 0; x < c.width(); ++x) put(rgb(c.get(x, y)), 3);
+    }
+    std::ofstream(path, std::ios::binary) << bytes;
+}
+
+// Not a check: writes the panel in Setup Mode for looking at it, if asked to.
+// The code is made up and can't be scanned.
+void test_dump_the_panel_in_setup_mode() {
+    const char* folder = std::getenv("SETUP_DUMP_DIR");
+    if (!folder) TEST_IGNORE_MESSAGE("SETUP_DUMP_DIR is not set");
+    std::vector<bool> modules(29 * 29);
+    for (int i = 0; i < 29 * 29; ++i) modules[i] = (i * i / 7 + i / 3) % 2;
+    const auto& font = bitmap_font::kStripFont;
+    for (const Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        for (const auto entry : {setup_mode::Entry::Hold, setup_mode::Entry::WifiLost}) {
+            auto frame = blueFrame();
+            Canvas c(frame.data(), orientation);
+            caption_strip::draw(c, font, "Von Luca · Weihnachten zu Hause",
+                                setup_mode::noticeText(entry));
+            caption_strip::drawQr(c, modules, 29, setup_mode::loginLines("abcdefgh23"));
+            writeBmp(std::string(folder) + "/" +
+                         (orientation == Orientation::Landscape ? "landscape" : "portrait") +
+                         (entry == setup_mode::Entry::Hold ? "-hold" : "-lost") + ".bmp",
+                     c);
+        }
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_text_names_the_sender_and_the_caption);
@@ -205,5 +383,12 @@ int main() {
     RUN_TEST(test_with_a_notice_long_text_is_cut_before_it);
     RUN_TEST(test_a_notice_too_wide_for_any_text_is_never_drawn_over);
     RUN_TEST(test_a_notice_wider_than_the_strip_is_cut_at_its_end);
+    RUN_TEST(test_the_qr_panel_sits_at_the_right_on_top_of_the_strip_in_both_orientations);
+    RUN_TEST(test_the_qr_panel_leaves_the_strip_alone);
+    RUN_TEST(test_the_qr_code_has_5_pixel_modules_and_a_white_border_of_four);
+    RUN_TEST(test_each_module_is_where_the_code_has_it);
+    RUN_TEST(test_the_login_lines_stand_under_the_code_in_order);
+    RUN_TEST(test_without_a_code_the_login_lines_are_still_there);
+    RUN_TEST(test_dump_the_panel_in_setup_mode);
     return UNITY_END();
 }
