@@ -106,6 +106,7 @@ select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9' fill='none' stroke='%235b636b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 16px center;
+  text-overflow: ellipsis; /* a Frame's name can be long */
 }
 
 select:disabled {
@@ -311,6 +312,67 @@ form .primary {
   flex: none;
 }
 
+/* A line for each Frame. */
+.line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* "An welche Rahmen?": the whole row is the target, and a long name wraps. */
+.frame-rows {
+  display: block;
+  margin-top: 20px;
+}
+
+.rows,
+.frame-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.frame-tick,
+.frame-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+
+.frame-tick {
+  font-weight: 400;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.frame-tick + .frame-tick,
+.frame-row + .frame-row {
+  border-top: 1px solid var(--line);
+}
+
+/* Not a text field, unlike every other input. */
+.frame-tick input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.frame-tick span {
+  min-width: 0;
+}
+
+.partly {
+  margin: 16px 0 0;
+}
+
 .send {
   position: sticky;
   bottom: 0;
@@ -328,7 +390,8 @@ form .primary {
 }
 
 .summary,
-.what-next {
+.what-next,
+.destination {
   margin: 0;
   line-height: 1.35; /* German runs long, and the footer must leave the cards in view */
 }
@@ -337,9 +400,14 @@ form .primary {
   font-weight: 600;
 }
 
-.what-next {
+.what-next,
+.destination {
   color: var(--muted);
   font-size: 0.95rem;
+}
+
+.destination {
+  overflow-wrap: anywhere;
 }
 
 .send p:not(:empty) {
@@ -471,9 +539,44 @@ h1:focus {
   gap: 6px;
 }
 
-.settings-form .hint {
+.settings-form .hint,
+.frame-choice .hint {
   margin: 0;
   font-size: 0.95rem;
+}
+
+.frame-choice {
+  margin: 12px 0 16px;
+}
+
+/* The Frames this phone knows, apart from the Settings above, which are one Frame's. */
+.phone-frames {
+  margin-top: 32px;
+}
+
+.frame-row {
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 6px 2px 6px 14px;
+}
+
+.frame-text {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.frame-name {
+  margin: 0;
+}
+
+/* On a phone it wraps below the name, and its text lines up with it. */
+.frame-row .enter {
+  margin-left: -12px;
+}
+
+/* Its text lines up with the page, as Back's does. */
+#add-frame {
+  margin: 8px 0 0 -12px;
 }
 
 fieldset {

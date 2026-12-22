@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changedText,
   changeLabel,
   deletePhoto,
   frameStatusLine,
@@ -30,11 +31,11 @@ const noCaption = { id: 13, from: "Anna", caption: "", sent: 2000, version: "b" 
 const deleted = { id: 11, from: "Ben", caption: "Oops", sent: 500, version: "c", deleted: 3000 };
 
 describe("Opening All Photos", () => {
-  it("gets the Photos, the trash and the Frame Status", async () => {
+  it("gets the Photos, the trash and the Frame Status, and which Frame they are of", async () => {
     const status = { power: "mains", showing: 12, lastCheckIn: 5000 };
     const worker = fakeWorker({
       "GET /api/photos": () => Response.json({ photos: [christmas], trash: [deleted] }),
-      "GET /api/frame-status": () => Response.json({ status }),
+      "GET /api/frame-status": () => Response.json({ frame: { id: "nord", name: "Oma & Opa Nord" }, status }),
     });
 
     expect(await loadAlbum("5€", worker.fetch)).toEqual({
@@ -42,6 +43,7 @@ describe("Opening All Photos", () => {
       photos: [christmas],
       trash: [deleted],
       frame: status,
+      of: { id: "nord", name: "Oma & Opa Nord" },
     });
     expect(worker.requests.map((r) => r.authorization)).toEqual(["Bearer 5%E2%82%AC", "Bearer 5%E2%82%AC"]);
   });
@@ -76,6 +78,16 @@ describe("Deleting and restoring", () => {
     });
   });
 
+  it("gives up on a Worker that doesn't answer, so another Frame can be shown again", async () => {
+    // Answers only by failing once the request is called off.
+    const silent = (_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    const noConnection = { status: "failed", reason: "Keine Verbindung" };
+
+    expect(await deletePhoto(12, "x", silent, { timeoutMs: 20 })).toEqual(noConnection);
+    expect(await restorePhoto(12, "x", silent, { timeoutMs: 20 })).toEqual(noConnection);
+  });
+
   it("says a refusal in German, not with the Worker's reason", async () => {
     const refuse = () => new Response("that is not a Photo id", { status: 400 });
     const worker = fakeWorker({ "DELETE /api/photos/12": refuse, "POST /api/photos/12/restore": refuse });
@@ -83,6 +95,24 @@ describe("Deleting and restoring", () => {
 
     expect(await deletePhoto(12, "x", worker.fetch)).toEqual(refused);
     expect(await restorePhoto(12, "x", worker.fetch)).toEqual(refused);
+  });
+});
+
+describe("What the page says once a Photo is deleted or restored", () => {
+  it("doesn't mention other Frames when the phone knows one", () => {
+    expect(changedText("delete")).toBe("Gelöscht. Unter „Zuletzt gelöscht“ kannst du es 30 Tage lang wiederherstellen.");
+    expect(changedText("restore")).toBe(
+      "Wiederhergestellt. Es ist wieder unter „Alle Fotos“ und kommt wieder in die Diashow.",
+    );
+  });
+
+  it("names the only Frame it was deleted from when the phone knows several", () => {
+    expect(changedText("delete", "Oma & Opa Nord")).toBe(
+      "Nur auf „Oma & Opa Nord“ gelöscht. Unter „Zuletzt gelöscht“ kannst du es 30 Tage lang wiederherstellen.",
+    );
+    expect(changedText("restore", "Oma & Opa Nord")).toBe(
+      "Auf „Oma & Opa Nord“ wiederhergestellt. Es ist wieder unter „Alle Fotos“ und kommt wieder in die Diashow.",
+    );
   });
 });
 
@@ -184,6 +214,27 @@ describe("The Frame Status line", () => {
 
   it("says when the Frame has never checked in", () => {
     expect(frameStatusLine(null, album, NOW)).toBe("Der Rahmen hat sich noch nicht gemeldet");
+  });
+
+  it("names the Frame once its name is known", () => {
+    const status = { power: "mains" as const, showing: 12, lastCheckIn: NOW - 12 * 60 };
+    expect(frameStatusLine(status, album, NOW, "Oma & Opa Nord")).toBe(
+      "Der Rahmen „Oma & Opa Nord“ hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Christmas at home",
+    );
+    expect(frameStatusLine(null, album, NOW, "Oma & Opa Nord")).toBe("Der Rahmen „Oma & Opa Nord“ hat sich noch nicht gemeldet");
+  });
+
+  // A Frame used for testing still reports its old Photo 1 when the first real
+  // Photo 1 is sent.
+  it("leaves out a Photo sent after the Frame last checked in, which it can't show yet", () => {
+    const showing1 = (sent: number) =>
+      frameStatusLine(
+        { power: "mains", showing: 1, lastCheckIn: NOW - 60 },
+        { photos: [{ ...christmas, id: 1, sent }], trash: [] },
+        NOW,
+      );
+    expect(showing1(NOW - 59)).toBe("Der Rahmen hat sich vor 1 Min. gemeldet · am Stromnetz");
+    expect(showing1(NOW - 60)).toContain("zeigt: Christmas at home");
   });
 });
 

@@ -5,20 +5,22 @@
 import { setUpAlbum } from "./album-screen.js";
 import { defaultBox, moveBox, zoomBox } from "./crop-box.js";
 import { decodePhoto } from "./decode.js";
+import { cardLines, isThrough, keepChoice, locked, newDelivery, sendingText, sendPlan, sendToFrames, summaryOf } from "./deliver.js";
 import { $, cloneCard } from "./dom.js";
 import { DecoderUnavailable } from "./heic.js";
-import { forgetPassword, loadIdentity, rememberName, rememberPassword } from "./identity.js";
-import { prepareCrop, previewCrop } from "./prepare.js";
 import {
-  checkPassword,
-  limitMessage,
-  MAX_BATCH,
-  newUploadKey,
-  sendAll,
-  sentSummary,
-  sizeWarning,
-  whatHappensNext,
-} from "./send.js";
+  addPassword,
+  forgetPassword,
+  frameToAskFor,
+  loadIdentity,
+  nameFrame,
+  rememberName,
+  rememberViewed,
+  removeFrame,
+  viewedFrame,
+} from "./identity.js";
+import { prepareCrop, previewCrop } from "./prepare.js";
+import { limitMessage, MAX_BATCH, newUploadKey, sizeWarning } from "./send.js";
 import { setUpSettings } from "./settings-screen.js";
 import { drawStrip, STRIP_HEIGHT } from "./strip.js";
 
@@ -29,18 +31,17 @@ import { drawStrip, STRIP_HEIGHT } from "./strip.js";
  * @typedef {Record<Orientation, CropBox>} Boxes
  * @typedef {Record<Orientation, Uint8Array<ArrayBuffer>>} Crops
  *
- * One picked Photo on its way to the Frame.
- * @typedef {object} Item
- * @property {File} file
- * @property {string} key the same for every try at sending it
- * @property {"preparing" | "ready" | "too-large" | "unreadable" | "offline" | "sending" | "sent" | "failed"} state
- *   "offline": the HEIC decoder it needs didn't load, so preparing can be tried again
- * @property {string} [reason] why it failed
+ * One picked Photo: what deliver.js needs to send it, and its card.
+ * @typedef {object} OnThePage
  * @property {Size} [size] of the working copy, which the boxes refer to
  * @property {Boxes} [boxes]
  * @property {Crops} [crops]
- * @property {string} [caption] its own Caption; left out, it has the batch's
  * @property {HTMLLIElement} card
+ * @typedef {import("./deliver.js").Item & OnThePage} Item
+ *
+ * @typedef {import("./deliver.js").SendPlan<Item>} SendPlan
+ * @typedef {import("./identity.js").KnownFrame} KnownFrame
+ * @typedef {import("./identity.js").UsableFrame} UsableFrame
  */
 
 const ORIENTATIONS = /** @type {const} */ (["landscape", "portrait"]);
@@ -49,7 +50,14 @@ const storage = window.localStorage;
 /** @type {Item[]} */
 let batch = [];
 let sharedCaption = "";
-let sending = false;
+/** Ids of the Frames ticked for sending. Never stored: each batch is chosen anew. @type {Set<string>} */
+const chosen = new Set();
+/** What a tap on the button would do now, as render() last showed it. @type {SendPlan} */
+let plan;
+/** The send under way. @type {{ plan: SendPlan, now: import("./deliver.js").Now | null } | null} */
+let sending = null;
+/** The last send, for the summary. @type {SendPlan | null} */
+let done = null;
 // Photos are prepared one at a time: each holds a large working copy briefly.
 let preparing = Promise.resolve();
 
@@ -70,15 +78,29 @@ function showProblem(screen, text) {
   problem.hidden = !text;
 }
 
-/** The first screen still needed: name, then password, then the batch. */
+const framesOnPhone = () => loadIdentity(storage).frames;
+const knowsSeveral = () => framesOnPhone().length > 1;
+/** As the phone knows it right now. @param {KnownFrame["id"]} id */
+const frameById = (id) => framesOnPhone().find((frame) => frame.id === id);
+
+/** The first screen still needed: name, then a password, then the batch. */
 function next() {
-  const { name, password } = loadIdentity(storage);
+  const { name } = loadIdentity(storage);
   if (!name) return askName();
-  if (!password) return askPassword();
+  const frame = viewedFrame(storage);
+  if (!frame) return askPassword({ frame: frameToAskFor(storage), done: next, later: next });
   $(".name", $("#batch")).textContent = name;
+  showBatch();
+  album.view(frame); // for the Frame Status line, and the Frame's name
+}
+
+/** @param {string} [focus] selector of the control that had left it */
+function showBatch(focus) {
+  if (!viewedFrame(storage)) return next();
   show("batch");
+  dropThrough(); // a Frame may have been removed meanwhile
   render(); // the Caption Strips carry the name
-  album.refresh(); // for the Frame Status line
+  if (focus) $(focus).focus();
 }
 
 function askName() {
@@ -96,34 +118,103 @@ $("#who form").addEventListener("submit", (event) => {
   next();
 });
 
-/** @param {string} [problem] */
-function askPassword(problem = "") {
+/**
+ * One visit to the password screen.
+ * @typedef {object} Question
+ * @property {KnownFrame | null} frame whose password is asked for; null when adding one, or on a phone that knows none
+ * @property {boolean} [adding]
+ * @property {string} [problem]
+ * @property {(frame: import("./identity.js").FrameName) => void} done
+ * @property {() => void} later when it was left without a password
+ */
+
+/** The visit going on; an answer that belongs to another one is dropped. @type {Question | null} */
+let asking = null;
+
+const PASSWORD_CHANGED = "Das Passwort hat sich geändert. Gib das neue ein.";
+
+/** @param {Question} question */
+function askPassword(question) {
+  asking = question;
+  const { frame, adding = false } = question;
+  const several = knowsSeveral();
+  const usable = viewedFrame(storage) !== null;
   const screen = $("#password");
-  /** @type {HTMLInputElement} */ ($(".for-password-manager", screen)).value = loadIdentity(storage).name ?? "";
+
+  $("h1", screen).textContent = adding ? "Weiterer Rahmen" : "Familienpasswort";
+  let lead = "Das Passwort, das Luca mit der Familie geteilt hat.";
+  if (adding) lead = "Jeder Rahmen hat ein eigenes Familienpasswort. Gib das für den Rahmen ein, der dazukommen soll.";
+  else if (several && frame) {
+    lead = `Für den Rahmen „${frame.name}“.${usable ? "" : " Das Passwort eines anderen Rahmens geht auch."}`;
+  }
+  $(".lead", screen).textContent = lead;
+
+  // The phone's password manager files each Frame's password under its own name.
+  const name = loadIdentity(storage).name ?? "";
+  const about = adding ? "weiterer Rahmen" : several && frame ? frame.name : "";
+  /** @type {HTMLInputElement} */ ($(".for-password-manager", screen)).value = about ? `${name} (${about})` : name;
   /** @type {HTMLInputElement} */ ($("#password-input")).value = "";
-  showProblem(screen, problem);
+
+  const later = $("[data-action=later]", screen);
+  later.textContent = adding ? "Abbrechen" : "Später";
+  later.hidden = !adding && !usable;
+  checking(false);
+  showProblem(screen, question.problem ?? (several && !adding ? PASSWORD_CHANGED : ""));
   show("password");
+  $("h1", screen).focus({ preventScroll: true });
+}
+
+/** @param {boolean} busy */
+function checking(busy) {
+  const button = /** @type {HTMLButtonElement} */ ($("#password button[type=submit]"));
+  button.disabled = busy;
+  button.textContent = busy ? "Wird geprüft…" : "Weiter";
 }
 
 $("#password form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const mine = asking;
+  if (!mine) return;
   const screen = $("#password");
   const input = /** @type {HTMLInputElement} */ ($("#password-input"));
-  const button = /** @type {HTMLButtonElement} */ ($("button", screen));
-  button.disabled = true;
+  checking(true);
   showProblem(screen, "");
-  const answer = await checkPassword(input.value);
-  button.disabled = false;
-  if (answer === "wrong") return showProblem(screen, "Das ist nicht das Familienpasswort.");
-  if (answer === "too many tries") return showProblem(screen, "Zu viele Versuche. Warte eine Minute und versuch es dann noch mal.");
-  if (answer === "no connection") return showProblem(screen, "Keine Verbindung. Versuch es noch mal, wenn du online bist.");
-  rememberPassword(storage, input.value);
-  next();
+  const answer = await addPassword(storage, input.value, { stillWanted: () => asking === mine });
+  if (answer.status === "cancelled") return;
+  checking(false);
+  if (answer.status === "wrong") {
+    const wrong = mine.adding || knowsSeveral() ? "Dieses Passwort gehört zu keinem Rahmen." : "Das ist nicht das Familienpasswort.";
+    return showProblem(screen, wrong);
+  }
+  if (answer.status === "too many tries") return showProblem(screen, "Zu viele Versuche. Warte eine Minute und versuch es dann noch mal.");
+  if (answer.status !== "right") return showProblem(screen, "Keine Verbindung. Versuch es noch mal, wenn du online bist.");
+  const { frame, known } = answer;
+  if (mine.adding && known) {
+    return showProblem(screen, `„${frame.name}“ ist schon auf diesem Handy. Für einen weiteren Rahmen brauchst du dessen Passwort.`);
+  }
+  if (mine.frame?.id && mine.frame.id !== frame.id) {
+    const x = mine.frame.name;
+    return askPassword({
+      ...mine,
+      problem: `Das Passwort gehört zu „${frame.name}“ und ist gespeichert. Für „${x}“ fehlt es noch. Brauchst du „${x}“ nicht mehr, entferne ihn in den Einstellungen.`,
+    });
+  }
+  asking = null;
+  mine.done(frame);
+});
+
+$("#password [data-action=later]").addEventListener("click", () => {
+  const mine = asking;
+  asking = null; // a check under way stores nothing any more
+  mine?.later();
 });
 
 $("[data-action=not-me]").addEventListener("click", askName);
 
 // ----------------------------------------------------------------- batch --
+
+/** Whether new Photos were picked since the last send. */
+let hideNext = false;
 
 const picker = /** @type {HTMLInputElement} */ ($("#batch .pick input"));
 picker.addEventListener("change", () => {
@@ -131,7 +222,7 @@ picker.addEventListener("change", () => {
   const room = MAX_BATCH - batch.length;
   for (const file of picked.slice(0, room)) addPhoto(file);
   showProblem($("#batch"), picked.length > room ? limitMessage(picked.length - room) : "");
-  if (picked.length) $(".what-next").textContent = ""; // it would cover the new cards
+  if (picked.length) hideNext = true; // it would cover the new cards
   picker.value = ""; // so the same Photos can be picked again
   render();
 });
@@ -140,7 +231,7 @@ picker.addEventListener("change", () => {
 function addPhoto(file) {
   const card = cloneCard("#card");
   /** @type {Item} */
-  const item = { file, key: newUploadKey(), state: "preparing", card };
+  const item = { file, key: newUploadKey(), state: "preparing", delivery: newDelivery(), card };
   batch.push(item);
   $(".cards").append(card);
 
@@ -221,102 +312,175 @@ sharedInput.addEventListener("input", () => {
   render();
 });
 
-/** Brings every card, the shared Caption and "Send all" up to date. */
+/**
+ * A line each, and only written when they changed, so a screen reader reads
+ * them once. @param {HTMLElement} element @param {{ text: string, bad: boolean }[]} lines
+ */
+function setLines(element, lines) {
+  const now = JSON.stringify(lines);
+  if (element.dataset.lines === now) return;
+  element.dataset.lines = now;
+  element.replaceChildren(
+    ...lines.map(({ text, bad }) => {
+      const line = document.createElement("span");
+      line.className = bad ? "line problem" : "line";
+      line.textContent = text;
+      return line;
+    }),
+  );
+}
+
+/** Brings every card, the shared Caption, the rows and "Send all" up to date. */
 function render() {
+  if (batch.length === 0) chosen.clear();
+  const frames = framesOnPhone();
+  plan = sendPlan(batch, frames, chosen, sending?.plan ?? null);
+
   for (const item of batch) {
     item.card.dataset.state = item.state;
-    $(".status", item.card).textContent = STATUS_TEXT[item.state](item);
+    const status = $(".status", item.card);
+    // With several Frames the footer reads out the send, not thirty cards.
+    if (sending && plan.several) status.setAttribute("aria-live", "off");
+    else status.removeAttribute("aria-live");
+    setLines(status, cardLines(item, frames, chosen, sending?.now ?? null));
     const caption = /** @type {HTMLInputElement} */ ($(".caption", item.card));
     if (item.caption === undefined) caption.value = sharedCaption;
     drawStrips(item);
     for (const preview of item.card.querySelectorAll(".preview")) {
-      /** @type {HTMLButtonElement} */ (preview).disabled = sending || !isSendable(item);
+      /** @type {HTMLButtonElement} */ (preview).disabled = !canEdit(item);
     }
     // Also while preparing, so one slow Photo can be taken out of the batch.
-    /** @type {HTMLButtonElement} */ ($(".remove", item.card)).disabled = sending;
+    /** @type {HTMLButtonElement} */ ($(".remove", item.card)).disabled = sending !== null;
     const retry = /** @type {HTMLButtonElement} */ ($(".retry", item.card));
     retry.hidden = item.state !== "offline";
-    retry.disabled = sending;
-    caption.disabled = sending || item.state === "unreadable" || item.state === "too-large";
+    retry.disabled = sending !== null;
+    caption.disabled = sending !== null || locked(item) || item.state === "unreadable" || item.state === "too-large";
   }
 
   $("[data-empty]").hidden = batch.length > 0;
   $(".shared-caption").hidden = batch.length < 2;
   // What is sent was fixed when Send all was tapped; the cards must keep showing it.
-  sharedInput.disabled = sending;
+  sharedInput.disabled = sending !== null;
   if (batch.length === 0) sharedInput.value = sharedCaption = "";
 
-  const sendable = batch.filter(isSendable).length;
-  const stillPreparing = batch.some((item) => item.state === "preparing");
+  renderRows(frames);
+  $(".partly").hidden = !plan.partly;
+
   const footer = $("#batch .send");
-  footer.hidden = batch.length === 0 && !$(".summary", footer).textContent;
+  const { lines, next } = done ? summaryOf(done, frames) : { lines: [sendingText(sending?.now ?? null, plan.several)], next: "" };
+  const summary = lines.filter((text) => text !== "").map((text) => ({ text, bad: false }));
+  setLines($(".summary", footer), summary);
+  const whatNext = $(".what-next", footer);
+  const nextText = hideNext ? "" : next;
+  if (whatNext.textContent !== nextText) whatNext.textContent = nextText;
+  $(".destination", footer).textContent = plan.to;
+  footer.hidden = batch.length === 0 && summary.length === 0;
   const button = /** @type {HTMLButtonElement} */ ($("[data-action=send-all]"));
   button.hidden = batch.length === 0;
-  button.disabled = sending || stillPreparing || sendable === 0;
-  button.textContent = sending ? "Wird gesendet…" : stillPreparing ? "Wird vorbereitet…" : `Alle senden (${sendable})`;
+  button.disabled = plan.button.disabled;
+  button.textContent = plan.button.text;
 }
 
-/** @type {Record<Item["state"], (item: Item) => string>} */
-const STATUS_TEXT = {
-  preparing: () => "Wird vorbereitet…",
-  ready: () => "",
-  "too-large": (item) => sizeWarning(item.file) ?? "",
-  unreadable: () => "Dieses Foto lässt sich nicht lesen. Entferne es und versuch ein anderes.",
-  offline: () => "Keine Verbindung. Für dieses Foto muss erst etwas geladen werden, bevor es gezeigt werden kann.",
-  sending: () => "Wird gesendet…",
-  sent: () => "Gesendet",
-  failed: (item) => `Nicht gesendet: ${item.reason}`,
-};
+const rows = $(".frame-rows");
+let rowsFor = "";
 
-/** @param {Item} item */
-const isSendable = (item) => item.state === "ready" || item.state === "failed";
+/** "An welche Rahmen?" @param {KnownFrame[]} frames */
+function renderRows(frames) {
+  rows.hidden = !plan.rows;
+  if (!sending) {
+    // Made anew only when the Frames changed, so the focus stays where it is.
+    const now = JSON.stringify(frames.map(({ id, name }) => [id, name]));
+    if (now !== rowsFor) {
+      rowsFor = now;
+      $(".rows", rows).replaceChildren(...frames.map(rowFor));
+    }
+  }
+  for (const tick of /** @type {NodeListOf<HTMLInputElement>} */ (rows.querySelectorAll("input"))) {
+    tick.checked = chosen.has(tick.value);
+    tick.disabled = sending !== null;
+  }
+}
+
+/** @param {KnownFrame} frame */
+function rowFor({ id, name }) {
+  const row = /** @type {HTMLElement} */ (cloneCard("#frame-tick"));
+  $("span", row).textContent = name;
+  const tick = /** @type {HTMLInputElement} */ ($("input", row));
+  tick.value = id ?? "";
+  tick.addEventListener("change", () => {
+    if (tick.checked) chosen.add(tick.value);
+    else chosen.delete(tick.value);
+    render();
+  });
+  return row;
+}
+
+/** Once it reached a Frame, a Photo stays as it is, so the others get the same. @param {Item} item */
+const canEdit = (item) => !sending && item.state === "ready" && !locked(item);
+
+/** Photos that have nowhere left to go leave the batch. */
+function dropThrough() {
+  if (sending) return;
+  const frames = framesOnPhone();
+  for (const item of batch.filter((item) => isThrough(item, frames))) item.card.remove();
+  batch = batch.filter((item) => !isThrough(item, frames));
+}
 
 $("[data-action=send-all]").addEventListener("click", async () => {
-  const { name, password } = loadIdentity(storage);
-  if (!name || !password) return next();
-  const toSend = batch.filter(isSendable);
-  sending = true;
-  $(".summary").textContent = "";
-  $(".what-next").textContent = "";
+  const { name } = loadIdentity(storage);
+  if (!name || !viewedFrame(storage)) return next();
+  if (plan.button.choose) {
+    rows.scrollIntoView({ block: "center" });
+    $("input", rows).focus({ preventScroll: true });
+    return;
+  }
+  const sent = plan; // exactly what the page said it would do
+  sending = { plan: sent, now: null };
+  done = null;
+  hideNext = false;
   render();
   const awake = await keepScreenOn();
 
-  const result = await sendAll(
-    toSend.map((item) => ({
-      key: item.key,
-      landscape: /** @type {Crops} */ (item.crops).landscape,
-      portrait: /** @type {Crops} */ (item.crops).portrait,
-      original: item.file,
-      ...(item.caption === undefined ? {} : { caption: item.caption }),
-    })),
-    {
-      from: name,
-      password,
-      caption: sharedCaption,
-      onProgress: (index, status) => {
-        const item = toSend[index];
-        if (status.status === "waiting") item.state = "ready";
-        else item.state = status.status;
-        if (status.status === "failed") item.reason = status.reason;
-        render();
-      },
+  const { refused } = await sendToFrames(sent, {
+    from: name,
+    caption: sharedCaption,
+    onProgress(frame, item) {
+      sending = { plan: sent, now: { frame, item } };
+      render();
     },
-  );
+  });
 
   awake?.release().catch(() => {});
-  sending = false;
-  const sent = result.outcomes.filter((outcome) => outcome.status === "sent").length;
-  for (const item of batch.filter((item) => item.state === "sent")) item.card.remove();
-  batch = batch.filter((item) => item.state !== "sent");
-  $(".summary").textContent = sentSummary(sent, batch.filter((item) => item.state === "failed").length);
-  $(".what-next").textContent = whatHappensNext(sent);
+  sending = null;
+  done = sent;
+  for (const { password } of refused) if (password !== null) forgetPassword(storage, password);
+  if (!keepChoice(sent.items)) chosen.clear();
+  dropThrough();
   render();
-
-  if (result.wrongPassword) {
-    forgetPassword(storage);
-    askPassword("Das Familienpasswort hat sich geändert. Gib das neue ein, dann tippe noch mal auf „Alle senden“.");
-  }
+  settings.render(); // Frames can be removed again
+  // Somewhere else on the page, it can wait: the cards and the summary say so.
+  if (refused.length && !$("#batch").hidden) askAfterSending(refused, sent.several);
 });
+
+/** One after another. @param {KnownFrame[]} refused @param {boolean} several */
+function askAfterSending(refused, several) {
+  if (!several) {
+    // Another tab may have the new password already.
+    if (viewedFrame(storage)) return showBatch();
+    const problem = "Das Familienpasswort hat sich geändert. Gib das neue ein, dann tippe noch mal auf „Alle senden“.";
+    return askPassword({ frame: frameToAskFor(storage), problem, done: next, later: next });
+  }
+  // Only for a Frame still on this phone, and still without a password.
+  const missing = refused.map(({ id }) => frameById(id)).filter((frame) => frame?.password === null);
+  const [frame, ...rest] = /** @type {KnownFrame[]} */ (missing);
+  if (!frame) return showBatch("[data-action=send-all]");
+  askPassword({
+    frame,
+    problem: `${PASSWORD_CHANGED} Dann tippe noch mal auf „Alle senden“.`,
+    done: () => askAfterSending(rest, several),
+    later: () => showBatch("[data-action=send-all]"),
+  });
+}
 
 // Sending a batch of originals takes a while; a locked phone would stop it.
 async function keepScreenOn() {
@@ -329,40 +493,119 @@ async function keepScreenOn() {
 
 // ------------------------------------------------- album and settings --
 
-/** The family password changed, or was never right. @param {string} [problem] */
-function passwordRefused(problem = "Das Familienpasswort hat sich geändert. Gib das neue ein.") {
-  forgetPassword(storage);
-  askPassword(problem);
+/** @typedef {"album" | "settings"} OneFrameScreen shows one Frame at a time */
+
+/** @param {OneFrameScreen} id @param {UsableFrame | null} [frame] @param {string} [message] about the Frames on this phone */
+function openScreen(id, frame = viewedFrame(storage), message) {
+  if (!frame) return next();
+  if (frame.id) rememberViewed(storage, frame.id);
+  show(id);
+  if (id === "album") return album.open(frame);
+  settings.open(frame, message);
+  album.view(frame); // for the Frame Status line
 }
 
-const password = () => loadIdentity(storage).password;
+/**
+ * The Worker refused the password the screen was opened with: it changed, or
+ * was never right.
+ * @param {OneFrameScreen} id @param {UsableFrame} refused @param {boolean} [saving]
+ */
+function passwordRefused(id, refused, saving = false) {
+  forgetPassword(storage, refused.password);
+  const frame = refused.id === null ? frameToAskFor(storage) : (frameById(refused.id) ?? null);
+  // Typed in again in another tab, or the Frame was removed there: go on with what is known now.
+  if (frame && frame.password !== null) return openScreen(id, /** @type {UsableFrame} */ (frame));
+  if (!frame && viewedFrame(storage)) return openScreen(id);
 
-const album = setUpAlbum({ password, onWrongPassword: () => passwordRefused() });
+  if (!knowsSeveral()) {
+    const problem = saving
+      ? "Einstellungen nicht gespeichert: Das Familienpasswort hat sich geändert. Gib das neue ein und öffne dann die Einstellungen noch mal."
+      : "Das Familienpasswort hat sich geändert. Gib das neue ein.";
+    return askPassword({ frame, problem, done: next, later: next });
+  }
+  askPassword({
+    frame,
+    problem: saving ? `Einstellungen nicht gespeichert: ${PASSWORD_CHANGED}` : PASSWORD_CHANGED,
+    done: ({ id: named }) => openNamed(id, named),
+    later: () => showBatch(id === "album" ? "[data-action=all-photos]" : "[data-action=settings]"),
+  });
+}
 
-$("[data-action=all-photos]").addEventListener("click", () => {
-  show("album");
-  album.open();
+/** @param {OneFrameScreen} id @param {string} frameId */
+function openNamed(id, frameId) {
+  const frame = frameById(frameId);
+  openScreen(id, frame?.password ? /** @type {UsableFrame} */ (frame) : undefined);
+}
+
+/**
+ * Shows another Frame on the same screen, asking for its password if it is missing.
+ * @param {OneFrameScreen} id @param {string} frameId @param {string} opener selector of the control used
+ */
+function pickFrame(id, frameId, opener) {
+  const frame = frameById(frameId);
+  if (!frame || frame.password !== null) return openNamed(id, frameId);
+  askPassword({
+    frame,
+    done: ({ id: named }) => openNamed(id, named),
+    later() {
+      openScreen(id); // the Frame shown before
+      $(opener).focus();
+    },
+  });
+}
+
+const album = setUpAlbum({
+  frames: framesOnPhone,
+  onWrongPassword: (frame) => passwordRefused("album", frame),
+  onNamed(of, password) {
+    const before = framesOnPhone().find((frame) => frame.password === password);
+    nameFrame(storage, of, password);
+    if (before && before.id !== of.id) rememberViewed(storage, of.id);
+  },
+  onPick: (frameId) => pickFrame("album", frameId, "#album-frame"),
 });
 
-$("[data-action=back]", $("#album")).addEventListener("click", () => {
-  show("batch");
-  render();
-});
+$("[data-action=all-photos]").addEventListener("click", () => openScreen("album"));
+
+$("[data-action=back]", $("#album")).addEventListener("click", () => showBatch());
 
 const settings = setUpSettings({
-  password,
-  onWrongPassword: passwordRefused,
-  onBack() {
-    show("batch");
-    render();
-    $("[data-action=settings]").focus();
+  frames: framesOnPhone,
+  sending: () => sending !== null,
+  onWrongPassword: (frame, saving) => passwordRefused("settings", frame, saving),
+  onPick: (frameId, opener) => pickFrame("settings", frameId, opener),
+  onAdd() {
+    askPassword({
+      frame: null,
+      adding: true,
+      done({ name }) {
+        const choose = knowsSeveral() ? " Beim Senden wählst du ab jetzt aus, an welche Rahmen." : "";
+        openScreen("settings", undefined, `„${name}“ ist jetzt auf diesem Handy.${choose}`);
+      },
+      later() {
+        openScreen("settings");
+        $("#add-frame").focus();
+      },
+    });
   },
+  onRemove(frame, shown) {
+    if (frame.id) removeFrame(storage, frame.id);
+    const message = `„${frame.name}“ ist nicht mehr auf diesem Handy.`;
+    const left = viewedFrame(storage);
+    if (shown || !left) return openScreen("settings", left, message);
+    settings.render(); // what was changed above, but not saved, stays
+    settings.say(message);
+    album.view(left);
+  },
+  onBack: () => showBatch("[data-action=settings]"),
 });
 
-$("[data-action=settings]").addEventListener("click", () => {
-  show("settings");
-  settings.open();
-  album.refresh(); // for the Frame Status line
+$("[data-action=settings]").addEventListener("click", () => openScreen("settings"));
+
+// Another tab added or removed a Frame, or changed a password.
+window.addEventListener("storage", () => {
+  render();
+  settings.render();
 });
 
 // ---------------------------------------------------------------- editor --
@@ -382,7 +625,7 @@ const fingers = new Map();
 
 /** @param {Item} item @param {Orientation} orientation */
 async function openEditor(item, orientation) {
-  if (sending || item.state !== "ready" && item.state !== "failed" || !item.boxes) return;
+  if (!canEdit(item) || !item.boxes) return;
   $(".editor-title", editor).textContent = orientation === "landscape" ? "Querformat" : "Hochformat";
   editor.dataset.orientation = orientation;
   editor.dataset.loading = "";
@@ -416,8 +659,7 @@ function closeEditor() {
   editing = null;
   fingers.clear();
   stageCanvas.width = stageCanvas.height = 0; // free the working copy (iOS)
-  show("batch");
-  render();
+  showBatch();
 }
 
 /** Screen pixels to the working copy's pixels. */

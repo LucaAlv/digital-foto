@@ -1,6 +1,8 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { deletePhoto, loadAlbum, loadCrop, restorePhoto } from "../../public/js/album.js";
+import { newDelivery, sendPlan, sendToFrames } from "../../public/js/deliver.js";
+import { addPassword, loadIdentity } from "../../public/js/identity.js";
 import { newUploadKey, sendAll, sizeWarning } from "../../public/js/send.js";
 import {
   CHECK_CHOICES,
@@ -168,5 +170,73 @@ describe("Settings from the Upload Page", () => {
       expect(await saveSettings(settings, password, toWorker), String(value)).toEqual({ status: "ok" });
       expect(await loadSettings(password, toWorker), String(value)).toEqual({ status: "ok", settings });
     }
+  });
+});
+
+// Both test Frames (vitest.config.ts), on one phone.
+describe("A phone that knows two Frames", () => {
+  const nord = { id: "nord", name: "Oma & Opa Nord", password: "test-family-password" };
+  const sued = { id: "sued", name: "Oma & Opa Süd", password: "other-family-password" };
+  const both = [nord, sued];
+  const toBoth = new Set(["nord", "sued"]);
+
+  function picked(fill: number) {
+    const { key, landscape, portrait, original } = readyPhoto(fill);
+    return { key, state: "ready" as const, file: original, crops: { landscape, portrait }, delivery: newDelivery() };
+  }
+  const send = (items: ReturnType<typeof picked>[], fetch = toWorker) =>
+    sendToFrames(sendPlan(items, both, toBoth, null), { from: "Luca", caption: "Snow", fetch });
+  const album = async (password: string) => {
+    const answer = await loadAlbum(password, toWorker);
+    if (answer.status !== "ok") throw new Error(answer.status);
+    return { photos: answer.photos.map(({ id }) => id), trash: answer.trash.map(({ id }) => id), of: answer.of };
+  };
+
+  it("learns which Frame a password belongs to when it is typed in", async () => {
+    const items = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const options = { send: toWorker, stillWanted: () => true };
+    expect(await addPassword(storage, sued.password, options)).toMatchObject({ status: "right", frame: { id: "sued", name: "Oma & Opa Süd" } });
+    expect(await addPassword(storage, nord.password, options)).toMatchObject({ status: "right", frame: { id: "nord", name: "Oma & Opa Nord" } });
+    expect(await addPassword(storage, "wrong", options)).toEqual({ status: "wrong" });
+    expect(loadIdentity(storage).frames).toEqual([sued, nord]);
+  });
+
+  it("gives each its own Photo 1, and deleting one leaves the other", async () => {
+    expect(await send([picked(0x11)])).toEqual({ refused: [] });
+    expect(await album(nord.password)).toEqual({ photos: [1], trash: [], of: { id: "nord", name: "Oma & Opa Nord" } });
+    expect(await album(sued.password)).toEqual({ photos: [1], trash: [], of: { id: "sued", name: "Oma & Opa Süd" } });
+
+    expect(await deletePhoto(1, nord.password, toWorker)).toEqual({ status: "ok" });
+    expect(await album(nord.password)).toMatchObject({ photos: [], trash: [1] });
+    expect(await album(sued.password)).toMatchObject({ photos: [1], trash: [] });
+  });
+
+  it("stores nothing twice when a reply got lost and the rest is sent again", async () => {
+    const items = [picked(0x11), picked(0x33)];
+    let requests = 0;
+    await send(items, async (url, init) => {
+      const res = await toWorker(url, init);
+      if (++requests !== 3) return res;
+      await res.arrayBuffer(); // the first Photo's reply from Süd
+      throw new TypeError("Load failed");
+    });
+    expect(items[0].delivery.failed.get("sued")).toBe("Keine Verbindung");
+
+    await send(items);
+    expect(items[0].delivery.failed.size).toBe(0);
+    for (const { password } of both) expect((await album(password)).photos.sort()).toEqual([1, 2]);
+  });
+
+  it("changes the Settings of one without touching the other", async () => {
+    const before = await loadSettings(sued.password, toWorker);
+    const settings = { slideshowEveryMinutes: 0, checkEveryMinutes: 240, quietHours: { from: "00:00", to: "12:00" } };
+    expect(await saveSettings(settings, nord.password, toWorker)).toEqual({ status: "ok" });
+    expect(await loadSettings(nord.password, toWorker)).toEqual({ status: "ok", settings });
+    expect(await loadSettings(sued.password, toWorker)).toEqual(before);
   });
 });
