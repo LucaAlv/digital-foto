@@ -77,6 +77,12 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
     - An unusable `FRAMES` writes one log line per request; fine for a typo noticed at once, noisy if it stays. *Stays as it is: logging once per isolate would hide the reason from someone who starts `npx wrangler tail` later.*
     - ✅ After a tested Frame has checked in to the empty Worker, it still reports its old test picture as Photo 1 (`onPanel` in `lib/frame_logic/src/wake_up.cpp` stays while there is nothing else to draw). So once the first real Photo 1 was sent, the page said the Frame shows it. *The status line now leaves out a Photo sent after the last check-in; the firmware is unchanged.*
 
+    Found while landing the page half, for later:
+
+    - No test loads `page.js`, `album-screen.js` or `settings-screen.js`: the drop-down, the locks during a delete or a save, "Später" and "Abbrechen", and asking for a password after a send were only checked by hand in a browser. The "Photo 1" test in `one-frame.test.ts` builds its own view, so it wouldn't notice if All Photos shared its cards between Frames again. A few browser tests would cover both.
+    - If another tab already has a Frame's new password, a delete that is refused with the old one opens All Photos again without a word. The Photo is still there; deleting it again works.
+    - The test "sends each Photo as its own request" in `send.test.ts` ran into its 5 s limit twice while the Mac was overloaded.
+
 ## Phase 4: Frame on real hardware
 
 11. ✅ **Drawing a Photo.** Draw a ready-to-draw Crop plus the Caption Strip (name, Caption, notices) in both Orientations. *First visible end-to-end result.*

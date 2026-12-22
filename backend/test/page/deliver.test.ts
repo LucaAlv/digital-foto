@@ -321,6 +321,17 @@ describe("What a card says", () => {
     ]);
   });
 
+  it("keeps the reason when another Frame is added during the send, and nothing is chosen", async () => {
+    const named = photo("a");
+    await send([named], [nord], nobody, fakeWorker({ apfelbaum: ["offline"] }));
+    expect(lines(named, both)).toEqual(["! Nicht gesendet an „Oma & Opa Nord“: Keine Verbindung"]);
+
+    // Sent before the phone knew the Frame's name.
+    const old = photo("b");
+    await send([old], [unnamed], nobody, fakeWorker({ apfelbaum: ["offline"] }));
+    expect(lines(old, both)).toEqual(["! Nicht gesendet: Keine Verbindung"]);
+  });
+
   it("says that a password is missing only as long as it is", async () => {
     const item = photo("a");
     await send([item], both, chose(nord, sued), fakeWorker({ birnbaum: ["refused"] }));
@@ -364,6 +375,16 @@ describe("The summary after a send", () => {
     await send([item], both, chose(sued), fakeWorker({ birnbaum: ["offline"] }));
     const { plan } = await send([item], [nord], nobody);
     expect(summaryOf(plan, [nord])).toEqual({ lines: ["1 Foto gesendet."], next: NORD_WAITS });
+  });
+
+  it("doesn't count a Photo as sent that arrived only on a Frame removed since", async () => {
+    const item = photo("a");
+    await send([item], both, chose(nord, sued), fakeWorker({ apfelbaum: ["offline"] }));
+    const { plan } = await send([item], [nord], nobody, fakeWorker({ apfelbaum: ["offline"] }));
+    expect(summaryOf(plan, [nord])).toEqual({
+      lines: ["1 nicht gesendet. Der Grund steht beim Foto, „Alle senden“ versucht es noch mal."],
+      next: "",
+    });
   });
 
   it("is one sentence when every Photo reached the same Frames", async () => {

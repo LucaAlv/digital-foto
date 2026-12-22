@@ -35,7 +35,7 @@ const AT_ONCE = 12;
  * @param {(frame: UsableFrame) => void} options.onWrongPassword
  * @param {(of: import("./identity.js").FrameName, password: string) => void} options.onNamed an answer said which Frame it is about
  * @param {(id: string) => void} options.onPick another Frame was picked in the drop-down
- * @returns {{ open: (frame: UsableFrame) => void, view: (frame: UsableFrame) => Promise<void> }}
+ * @returns {{ open: (frame: UsableFrame) => void, view: (frame: UsableFrame) => Promise<void>, render: () => void }}
  *   view: for the Frame Status line, while another screen is showing
  */
 export function setUpAlbum({ frames, onWrongPassword, onNamed, onPick }) {
@@ -219,6 +219,7 @@ export function setUpAlbum({ frames, onWrongPassword, onNamed, onPick }) {
   });
 
   return {
+    render,
     view(frame) {
       switchTo(frame);
       render();

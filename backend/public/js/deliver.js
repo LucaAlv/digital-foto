@@ -206,7 +206,11 @@ export function cardLines(item, frames, chosen, now) {
   }
 
   const lines = [];
-  for (const { id, name, password } of targets ? frames.filter(({ id }) => targets.includes(id)) : targetsOf(frames, chosen)) {
+  const before = targets ? undefined : failed.get(null); // when this phone had one Frame, without a name yet
+  if (before !== undefined && sendingTo === undefined) lines.push({ text: `Nicht gesendet: ${before}`, bad: true });
+  // Until it arrives somewhere: the chosen Frames, and those where it failed.
+  const goesTo = targets ?? [...targetsOf(frames, chosen).map(({ id }) => id), ...failed.keys()];
+  for (const { id, name, password } of frames.filter(({ id }) => goesTo.includes(id))) {
     const reason = failed.get(id);
     if (arrived.has(id)) lines.push({ text: `Gesendet an „${name}“`, bad: false });
     else if (id === sendingTo) lines.push({ text: `Wird an „${name}“ gesendet…`, bad: false });
@@ -246,9 +250,12 @@ export function sentPlan({ items, deliveries, several }) {
  */
 export function summaryOf({ items, deliveries, several }, frames) {
   if (!several) {
-    const sent = items.filter(locked).length;
+    // About this Frame only: a Photo may have reached, or failed on, one removed since.
+    const { id } = deliveries[0].frame;
+    const sent = items.filter(({ delivery }) => delivery.arrived.has(id)).length;
+    const failed = items.filter(({ delivery: { arrived, failed } }) => !arrived.has(id) && (failed.has(id) || failed.has(null))).length;
     return {
-      lines: [sentSummary(sent, items.filter((item) => !locked(item) && item.delivery.failed.size > 0).length)],
+      lines: [sentSummary(sent, failed)],
       next: whatHappensNext(sent),
     };
   }

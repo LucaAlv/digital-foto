@@ -159,7 +159,7 @@ function askPassword(question) {
   later.textContent = adding ? "Abbrechen" : "Später";
   later.hidden = !adding && !usable;
   checking(false);
-  showProblem(screen, question.problem ?? (several && !adding ? PASSWORD_CHANGED : ""));
+  showProblem(screen, question.problem ?? (frame ? PASSWORD_CHANGED : ""));
   show("password");
   $("h1", screen).focus({ preventScroll: true });
 }
@@ -453,31 +453,34 @@ $("[data-action=send-all]").addEventListener("click", async () => {
   awake?.release().catch(() => {});
   sending = null;
   done = sentPlan(sent);
+  // A Frame without a name when Send all was tapped can have one now; its password tells which it is.
+  const known = framesOnPhone();
+  const refusedIds = refused.map(({ id, password }) => (password !== null && known.find((frame) => frame.password === password)?.id) || id);
   for (const { password } of refused) if (password !== null) forgetPassword(storage, password);
   if (!keepChoice(sent.items)) chosen.clear();
   dropThrough();
   render();
   settings.render(); // Frames can be removed again
   // Somewhere else on the page, it can wait: the cards and the summary say so.
-  if (refused.length && !$("#batch").hidden) askAfterSending(refused, sent.several);
+  if (refused.length && !$("#batch").hidden) askAfterSending(refusedIds);
 });
 
-/** One after another. @param {KnownFrame[]} refused @param {boolean} several */
-function askAfterSending(refused, several) {
-  if (!several) {
+/** One after another. @param {KnownFrame["id"][]} refused */
+function askAfterSending(refused) {
+  if (!knowsSeveral()) {
     // Another tab may have the new password already.
     if (viewedFrame(storage)) return showBatch();
     const problem = "Das Familienpasswort hat sich geändert. Gib das neue ein, dann tippe noch mal auf „Alle senden“.";
     return askPassword({ frame: frameToAskFor(storage), problem, done: next, later: next });
   }
   // Only for a Frame still on this phone, and still without a password.
-  const missing = refused.map(({ id }) => frameById(id)).filter((frame) => frame?.password === null);
+  const missing = refused.map(frameById).filter((frame) => frame?.password === null);
   const [frame, ...rest] = /** @type {KnownFrame[]} */ (missing);
   if (!frame) return showBatch("[data-action=send-all]");
   askPassword({
     frame,
     problem: `${PASSWORD_CHANGED} Dann tippe noch mal auf „Alle senden“.`,
-    done: () => askAfterSending(rest, several),
+    done: () => askAfterSending(rest.map(({ id }) => id)),
     later: () => showBatch("[data-action=send-all]"),
   });
 }
@@ -514,8 +517,9 @@ function passwordRefused(id, refused, saving = false) {
   forgetPassword(storage, refused.password);
   const frame = refused.id === null ? frameToAskFor(storage) : (frameById(refused.id) ?? null);
   // Typed in again in another tab, or the Frame was removed there: go on with what is known now.
-  if (frame && frame.password !== null) return openScreen(id, /** @type {UsableFrame} */ (frame));
-  if (!frame && viewedFrame(storage)) return openScreen(id);
+  const unsaved = saving ? "Einstellungen nicht gespeichert. Versuch es noch mal." : undefined;
+  if (frame && frame.password !== null) return openScreen(id, /** @type {UsableFrame} */ (frame), unsaved);
+  if (!frame && viewedFrame(storage)) return openScreen(id, undefined, unsaved);
 
   if (!knowsSeveral()) {
     const problem = saving
@@ -560,7 +564,10 @@ const album = setUpAlbum({
   onNamed(of, password) {
     const before = framesOnPhone().find((frame) => frame.password === password);
     nameFrame(storage, of, password);
-    if (before && before.id !== of.id) rememberViewed(storage, of.id);
+    if (!before || (before.id === of.id && before.name === of.name)) return;
+    if (before.id !== of.id) rememberViewed(storage, of.id);
+    render(); // where a tap sends has changed, or what it is called
+    settings.render();
   },
   onPick: (frameId) => pickFrame("album", frameId, "#album-frame"),
 });
@@ -605,6 +612,7 @@ $("[data-action=settings]").addEventListener("click", () => openScreen("settings
 // Another tab added or removed a Frame, or changed a password.
 window.addEventListener("storage", () => {
   render();
+  album.render();
   settings.render();
 });
 
