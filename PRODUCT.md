@@ -48,24 +48,28 @@ A redraw takes about 35 s and the panel can't update a part of itself, so no ico
 
 ## The Upload Page
 
-A web page that can be saved to the phone's home screen, protected by one shared family password (changeable by Luca).
+A web page that can be saved to the phone's home screen, protected by a family password (changeable by Luca). Each Frame has its own, and the password decides which Frame a phone reaches. Most Family Members have one Frame; a phone can also know several, added with their passwords under Settings.
 
 1. On first open, it asks „Wer bist du?“ and remembers the name on that phone.
 2. The Family Member picks one or several Photos.
 3. For each Photo, it shows two **Crops** side by side, landscape 800×480 and portrait 480×800, both centred automatically and both already dithered to the panel's 6 colours. This preview is the Crop as the Frame will show it, seen from a few steps away, where the single dots blend. If both look fine, one tap is enough; otherwise the Family Member drags or zooms a crop box.
 4. An optional Caption, shared across the batch and editable per Photo.
-5. „Alle senden“ uploads both ready-to-draw Crops plus the original.
+5. On a phone that knows several Frames, „An welche Rahmen?“ asks where the batch goes. Nothing is ticked beforehand, so no Photo reaches the wrong side of the family by accident.
+6. „Alle senden“ uploads both ready-to-draw Crops plus the original, once for each chosen Frame. The result is shown per Frame, and trying again sends only what is still missing. A Photo that reached one Frame keeps its Caption and Crops, so the others get the same.
 
 It also shows:
 
-- **All Photos**, where any Family Member can delete any Photo. Deleted Photos go to a trash that keeps them for 30 days; until then, any Family Member can restore them. A restored Photo appears on the Frame as a New Photo, unless it was restored before the Frame noticed it was gone.
-- **Frame Status**: „Der Rahmen hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Weihnachten zu Hause“.
+- **All Photos**, where any Family Member can delete any Photo. A Photo sent to two Frames is two Photos: deleting it from one leaves the other, and the page says so. Deleted Photos go to a trash that keeps them for 30 days; until then, any Family Member can restore them. A restored Photo appears on the Frame as a New Photo, unless it was restored before the Frame noticed it was gone.
+- **Frame Status**: „Der Rahmen „Oma & Opa Nord“ hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Weihnachten zu Hause“.
+- **Settings**: how often the Frame checks and changes its Photo, and its quiet hours. Below them, the Frames this phone knows can be added and removed.
+
+All Photos, Settings and Frame Status show one Frame at a time, always with its name. With several, a drop-down switches between them. When a Frame's password was changed, the phone asks for the new one by the Frame's name and keeps the others.
 
 ## Backend
 
 Cloudflare: Pages hosts the Upload Page, R2 stores the Photos privately, and a Worker provides the API between them.
 
-- **Family Member access:** the family password.
+- **Family Member access:** each Frame has its own family password.
 - **Frame access:** each Frame has its own secret key, set when it is flashed.
 - **Schedule values and the firmware for updates:** both are served from here.
 

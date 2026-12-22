@@ -32,7 +32,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ### Loose ends from 6, 8 and 9
 
-19. **Deploy the backend** (from 6). Follow "First deploy" in [backend/README.md](backend/README.md): create the R2 bucket, set `FRAME_KEY` and `FAMILY_PASSWORD`, deploy. Skip if this has already happened; the repo has no record of it. 24 replaces both secrets, so send only test Photos until it is done. *Needed by 20 and by 13 on the real Frame.*
+19. **Deploy the backend** (from 6). Follow "First deploy" in [backend/README.md](backend/README.md): create the R2 bucket, set `FRAMES` (the list of Frames with their keys and family passwords), deploy. Skip if this has already happened; the repo has no record of it. *Needed by 20 and by 13 on the real Frame.*
 
 20. **Check the Upload Page on a real phone** (from 9). The hand checks at the end of [backend/README.md](backend/README.md): a sideways Photo, a HEIC, a 48 MP Photo, pinching a Crop box, and the page saved to the home screen.
 
@@ -50,32 +50,32 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
     - `reasonFor` in `send.js` shows the Worker's English reason for a `400`. Show a German sentence instead; the Worker's reasons stay English, for developers.
     - The page tests check the wording, so change the expected text there first. Then look at every screen at phone width, since German is longer, above all on buttons.
 
-24. **Several Frames, kept apart.** One Frame goes to each side of the family, and perhaps more later. Photos of one side mean nothing to the other, so each Frame gets its own Photos, trash, Settings, Frame Status, family password and secret key. One Worker, one bucket and one Upload Page serve them all. *Do it before the family starts sending: afterwards, stored Photos have to be moved and new passwords handed out.*
+24. ✅ **Several Frames, kept apart.** One Frame goes to each side of the family, and perhaps more later. Photos of one side mean nothing to the other, so each Frame gets its own Photos, trash, Settings, Frame Status, family password and secret key. One Worker, one bucket and one Upload Page serve them all. *Do it before the family starts sending: afterwards, stored Photos have to be moved and new passwords handed out.*
 
     How it works:
 
     - ✅ **The token picks the Frame.** A Frame's key or a family password belongs to exactly one Frame, so the API paths stay as they are and the firmware doesn't change. A request can only reach the Frame its token belongs to.
     - ✅ **The list of Frames is one Worker secret**, `FRAMES`, instead of `FRAME_KEY` and `FAMILY_PASSWORD`: for each Frame an id that never changes, a name for the page ("Oma & Opa Nord"), a key and a password. Another gift is another entry, without new code. If the list is unusable, or two entries share an id, or any two keys or passwords are the same, the Worker lets nobody in. Keys and passwords are compared with each other too, in the form they are sent (a password URL-encoded), so one Frame's key can never open another Frame's Photos.
     - ✅ **Storage:** everything except `firmware/` moves under `frames/<id>/`, including the Photo counter and the upload keys. The functions in `photos.ts`, `settings.ts` and `frame-status.ts` already take the bucket as a parameter, so they can get one that adds the prefix. The daily clean-up runs for every Frame in the list, and a failure for one must not stop the others.
-    - **On the phone:** it remembers one password per Frame, and Settings gets "add another Frame". Most Family Members have one and see no difference. A `401` forgets only that Frame's password. A phone with the old single password keeps working.
-    - **Sending:** with several Frames, the Family Member chooses one or more for each batch. Nothing is chosen beforehand, so no Photo goes to the wrong side by accident. The page sends the batch once per Frame, with the same upload keys. The result is shown per Frame, and a retry goes only where it failed.
-    - **A Photo sent to two Frames is two Photos.** Deleting it from one leaves the other, and the page says so.
-    - **All Photos, Settings and Frame Status** are shown for one Frame at a time, always with its name, and a switch when the phone knows several.
+    - ✅ **On the phone:** it remembers one password per Frame, and Settings gets "add another Frame". Most Family Members have one and see no difference, except that the status line names it. A `401` forgets only that Frame's password. A phone with the old single password keeps working.
+    - ✅ **Sending:** with several Frames, the Family Member chooses one or more for each batch. Nothing is chosen beforehand, so no Photo goes to the wrong side by accident. The page sends the batch once per Frame, with the same upload keys. The result is shown per Frame, and a retry goes only where it failed. *A Photo that reached at least one Frame keeps its Frames, Caption and Crops.*
+    - ✅ **A Photo sent to two Frames is two Photos.** Deleting it from one leaves the other, and the page says so.
+    - ✅ **All Photos, Settings and Frame Status** are shown for one Frame at a time, always with its name, and a switch when the phone knows several.
 
     Also part of it:
 
     - ✅ `tools/flash_settings.py` reads only `settings.ini`. Let it take another file, so each Frame keeps its own, and make git ignore those too: they hold secrets.
     - ✅ If the Worker already holds Photos worth keeping, move them under the first Frame's prefix with their ids, and the Photo counter with them, so no id is handed out twice. Otherwise start empty: only then do ids start at 1 again. Let a Frame that was used for testing check in once before the first Photo is sent, or it would take a new Photo with an id it knows for an old one. *It held none (never deployed), so storage starts empty; `backend/README.md` says to let a tested Frame check in first.*
     - ✅ Test above all that nothing crosses over: with one Frame's password or key, no request can list, load, delete or restore another Frame's Photos, or change its Settings.
-    - Update PRODUCT.md, GLOSSARY.md (Frame, Family Member, the family password), `docs/api.md` and `backend/README.md`, and record the decision as ADR 0004. *`docs/api.md`, `backend/README.md` and ADR 0004 are done; PRODUCT.md and GLOSSARY.md follow with the page.* The alternative was a separate Worker for each family: hardly any code, but shared Photos would have to be sent twice by hand, and every deploy and firmware update repeated.
+    - ✅ Update PRODUCT.md, GLOSSARY.md (Frame, Family Member, the family password), `docs/api.md` and `backend/README.md`, and record the decision as ADR 0004. The alternative was a separate Worker for each family: hardly any code, but shared Photos would have to be sent twice by hand, and every deploy and firmware update repeated.
 
-    Found while landing the Worker half, for later:
+    Found while landing the Worker half, settled with the page:
 
-    - The "Upload Page" section of `backend/README.md` still describes one password in `identity.js`: update it with the page half.
-    - Todo 19 still says to set `FRAME_KEY` and `FAMILY_PASSWORD`; "First deploy" in `backend/README.md` now sets `FRAMES` instead.
-    - `hasBearer` (`backend/src/auth.ts:8`) compares the whole header when it lacks `Bearer `, so a token sent without the prefix still matches. Harmless, but not what the comment says.
-    - An unusable `FRAMES` writes one log line per request; fine for a typo noticed at once, noisy if it stays.
-    - After a tested Frame has checked in to the empty Worker, it still reports its old test picture as Photo 1 (`onPanel` in `lib/frame_logic/src/wake_up.cpp` stays while there is nothing else to draw). So once the first real Photo 1 is sent, the page says the Frame shows it, until the check-in after it is drawn. It corrects itself; to avoid it, `checkIn` could report nothing on screen when the Slideshow doesn't have the Photo.
+    - ✅ The "Upload Page" section of `backend/README.md` described one password in `identity.js`.
+    - ✅ Todo 19 said to set `FRAME_KEY` and `FAMILY_PASSWORD`; it now says `FRAMES`.
+    - ✅ `hasBearer` (`backend/src/auth.ts`) also took a token sent without `Bearer `. It refuses one now.
+    - An unusable `FRAMES` writes one log line per request; fine for a typo noticed at once, noisy if it stays. *Stays as it is: logging once per isolate would hide the reason from someone who starts `npx wrangler tail` later.*
+    - ✅ After a tested Frame has checked in to the empty Worker, it still reports its old test picture as Photo 1 (`onPanel` in `lib/frame_logic/src/wake_up.cpp` stays while there is nothing else to draw). So once the first real Photo 1 was sent, the page said the Frame shows it. *The status line now leaves out a Photo sent after the last check-in; the firmware is unchanged.*
 
 ## Phase 4: Frame on real hardware
 
