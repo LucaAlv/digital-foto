@@ -63,6 +63,10 @@ _Avoid_: Cutout, framing
 What the Frame last reported about itself: when it last checked in, whether it runs on mains or battery, and which Photo it shows.
 _Avoid_: Health, heartbeat, telemetry
 
+**Silence Alert**:
+The email to a Frame's own family when the Frame has stopped checking in, and the second one once it is back.
+_Avoid_: Notification, alarm, offline warning
+
 **Setup Mode**:
 The state in which the Frame opens its own hotspot so a Family Member can give it new Wi-Fi details. Starts by holding the Orientation button, or by itself after about an hour without Wi-Fi. Ends when new details work, when the button is held again, when the old Wi-Fi comes back (if it started by itself), or after half an hour (if somebody started it). Meanwhile the Slideshow carries on from the Local Stock and the buttons work.
 _Avoid_: Config mode, pairing, AP mode

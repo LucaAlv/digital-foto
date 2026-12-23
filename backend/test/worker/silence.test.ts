@@ -70,6 +70,15 @@ describe("The silence check's trigger", () => {
     expect(crons).toEqual(["0 2 * * *", SILENCE_CRON]);
   });
 
+  it("runs every hour, but never at night in Germany", () => {
+    // 7:00 to 19:00 UTC: 8:00 to 20:00 in winter, 9:00 to 21:00 in summer.
+    expect(SILENCE_CRON).toBe("0 7-19 * * *");
+  });
+
+  it("has the binding it sends with, which the tests replace", () => {
+    expect(env.EMAIL?.send).toBeTypeOf("function");
+  });
+
   it("cleans up nothing", async () => {
     await env.PHOTOS.put("frames/nord/photos/0000000007/landscape", "left behind");
     // R2 dates it by the real clock, so two days later starts from that.
