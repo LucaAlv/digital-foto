@@ -165,6 +165,7 @@ One private R2 bucket. Everything of a Frame is under `frames/<id>/`, with `<id>
 | `uploads/<upload key>` | the id given to that upload |
 | `next-photo-id` | the next id, advanced with a conditional write so two uploads at once never share an id |
 | `frame-status.json` | the last Frame Status |
+| `silence-alert.json` | who was told about a silence, and the check-in it began with; removed once the Frame is back and they were told so |
 | `settings.json` | the family's settings; missing or unusable, the defaults apply |
 
 Shared, at the top of the bucket:
@@ -174,4 +175,8 @@ Shared, at the top of the bucket:
 | `firmware/<version>.bin` | a published firmware |
 | `firmware/current.json` | the version the Frames should run, and its size; written after its file |
 
-Once a day (`triggers` in `wrangler.jsonc`) a clean-up goes through every Frame in `FRAMES`. For each it removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days. A Frame it can't clean up doesn't stop the others; the run is reported as failed afterwards, naming that Frame.
+Two jobs run by themselves (`triggers` in `wrangler.jsonc`, in UTC), each in runs of its own, so neither stops the other. Both go through every Frame in `FRAMES`. A Frame a job fails for doesn't stop the others; the run is reported as failed afterwards, naming that Frame.
+
+**Clean-up,** once a day (`0 2 * * *`). It removes Photos that have been in the trash for 30 days, Crops older than a day that no original names (an upload that failed partway, or Crops a retry replaced), and upload keys older than 30 days.
+
+**Silence check,** once an hour from 7:00 to 19:00 UTC (`0 7-19 * * *`), by day in Germany. If a Frame's last check-in is more than 30 h ago, each address in its `alertTo` gets one email. Once the Frame has checked in again, those who were told get a second one, if they are still in `alertTo`. A message that could not be sent is tried again at the next run. A Frame that never checked in, or has no `alertTo`, causes none. 30 h is more than any healthy Frame needs: the widest settings above allow 22 h without a check-in, 26 h if one check fails, and 27 h when the clocks go back. The check only reads `frame-status.json`. Setting it up: [backend/README.md](../backend/README.md#silence-alert).
