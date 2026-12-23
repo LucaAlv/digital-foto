@@ -215,6 +215,7 @@ describe("A Frame that checks in again", () => {
     later(31);
     await check(workerEnv(["anna@example.com", "ben@example.com"]));
     expect(subjects()).toEqual([`anna@example.com: ${SILENT}`, `ben@example.com: ${SILENT}`]);
+    expect(await storedKeys()).toContain(RECORD);
 
     await checkIn();
     const now = workerEnv(["clara@example.com", "anna@example.com"]);
@@ -305,6 +306,8 @@ describe("What is wrong with one Frame", () => {
     ["a text instead of a list", "anna@example.com"],
     ["something that isn't text", ["anna@example.com", 5]],
     ["a text that isn't an address", ["anna@example.com", "ben.example.com"]],
+    ["two addresses in one text", ["anna@example.com, ben@example.com"]],
+    ["an address without a dot after the @", ["anna@example"]],
     ["null", null],
   ])("is found in an alertTo with %s, while requests still work", async (_name, alertTo) => {
     await bothSilent();
@@ -331,7 +334,7 @@ describe("What is wrong with one Frame", () => {
     await bothSilent();
     const error = await check(wrong).then(() => null, (error: unknown) => error as AggregateError);
     expect(error?.message).toMatch(/nord$/);
-    expect(error?.errors[0].message).toContain("ALERT_FROM");
+    expect(error?.errors[0].message).toBe("ALERT_FROM is not set to an email address");
     expect(recipients()).toEqual([]);
 
     await check(workerEnv(["anna@example.com"]));

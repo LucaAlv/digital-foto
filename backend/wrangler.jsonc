@@ -18,5 +18,5 @@
   // Secrets (wrangler secret put): FRAMES, the list of Frames with their keys
   // and family passwords (README.md, "Frames"), and ALERT_FROM, the sender of
   // the silence alert. Not needed until a Frame has alertTo.
-  // Locally they come from .dev.vars (see .dev.vars.example).
+  // Locally they come from .dev.vars (.dev.vars.example shows FRAMES).
 }

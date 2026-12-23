@@ -54,7 +54,7 @@ The emails go through Cloudflare Email Service (Beta), which is free for address
 
 1. Have a domain in the Cloudflare account: buy one there, or move an existing one's DNS. Turn on auto-renewal: without the domain every send fails.
 2. In the dashboard, under Compute > Email Service > Email Sending, onboard the domain.
-3. Add each family address there as a destination address. Each person clicks the link in the confirmation mail once.
+3. Under Compute > Email Service > Email Routing > Destination Addresses, add each family address. Each person clicks the link in the confirmation mail once; until then the address is listed as pending.
 4. Set the sender, an address at that domain such as `rahmen@<domain>`:
 
    ```sh
@@ -73,7 +73,7 @@ The emails go through Cloudflare Email Service (Beta), which is free for address
 
 **Switching a Frame off on purpose:** take its `alertTo` out first, and put it back only after the Frame has checked in again. Without `alertTo` there is no alert.
 
-**If no alert comes:** failed runs show in the dashboard (the Worker's Cron Events). The log names the Frame, the address by its place in `alertTo`, and Cloudflare's error code. A mistyped or unconfirmed address never affects the Upload Page or the Frames, and the message is tried again every hour by day. An entry in `alertTo` that isn't an email address at all stops that Frame's alert until it is corrected. If the Worker itself is down, nobody is told.
+**If no alert comes:** the runs are listed in the dashboard (the Worker's Settings > Trigger Events > View events), and its log has the reason if one failed. During a run, `npx wrangler tail` shows it live. The log names the Frame, the address by its place in `alertTo`, and Cloudflare's error code. A mistyped or unconfirmed address never affects the Upload Page or the Frames, and the message is tried again every hour by day. An entry in `alertTo` that isn't an email address at all stops that Frame's alert until it is corrected. If the Worker itself is down, nobody is told.
 
 ## The Upload Page
 
