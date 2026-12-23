@@ -13,11 +13,11 @@ import { bearer, reasonFor } from "./send.js";
  */
 
 /**
- * @param {string} method @param {string} path @param {string} password @param {Fetch} send
+ * @param {string} method @param {string} path @param {string} password @param {Fetch} send @param {AbortSignal} [signal]
  * @returns {Promise<{ status: "ok", res: Response } | Refusal>}
  */
-async function ask(method, path, password, send) {
-  const res = await send(path, { method, headers: { authorization: bearer(password) } });
+async function ask(method, path, password, send, signal) {
+  const res = await send(path, { method, headers: { authorization: bearer(password) }, signal });
   if (res.ok) return { status: "ok", res };
   if (res.status === 401) return { status: "wrong password" };
   if (res.status === 404) return { status: "failed", reason: "Dieses Foto ist nicht mehr da" };
@@ -35,9 +35,10 @@ async function orNoConnection(request) {
 }
 
 /**
- * Everything All Photos shows; both lists newest first.
+ * Everything All Photos shows; both lists newest first. `frame` is what the
+ * Frame reported, `of` which Frame it is.
  * @param {string} password @param {Fetch} [send]
- * @returns {Promise<{ status: "ok", photos: Photo[], trash: TrashedPhoto[], frame: FrameStatus | null } | Refusal>}
+ * @returns {Promise<{ status: "ok", photos: Photo[], trash: TrashedPhoto[], frame: FrameStatus | null, of: import("./identity.js").FrameName } | Refusal>}
  */
 export function loadAlbum(password, send = fetch) {
   return orNoConnection(async () => {
@@ -48,7 +49,8 @@ export function loadAlbum(password, send = fetch) {
     if (album.status !== "ok") return album;
     if (frame.status !== "ok") return frame;
     const { photos, trash } = await album.res.json();
-    return { status: /** @type {const} */ ("ok"), photos, trash, frame: (await frame.res.json()).status };
+    const { frame: of, status } = await frame.res.json();
+    return { status: /** @type {const} */ ("ok"), photos, trash, frame: status, of };
   });
 }
 
@@ -98,35 +100,58 @@ export function previewLoader(load, onChange) {
   };
 }
 
-/** @param {string} method @param {string} path @param {string} password @param {Fetch} send @returns {Promise<{ status: "ok" } | Refusal>} */
-function change(method, path, password, send) {
-  return orNoConnection(async () => {
-    const answer = await ask(method, path, password, send);
-    return answer.status === "ok" ? { status: "ok" } : answer;
-  });
+/**
+ * A Worker that doesn't answer in time counts as no connection (as in
+ * checkPassword): no other Frame can be shown until the answer is there.
+ * @param {string} method @param {string} path @param {string} password @param {Fetch} send @param {{ timeoutMs?: number }} [options]
+ * @returns {Promise<{ status: "ok" } | Refusal>}
+ */
+async function change(method, path, password, send, { timeoutMs = 15_000 } = {}) {
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), timeoutMs);
+  const answer = await orNoConnection(() => ask(method, path, password, send, giveUp.signal));
+  clearTimeout(timer);
+  return answer.status === "ok" ? { status: "ok" } : answer;
 }
 
-/** Moves the Photo to the trash. @param {number} id @param {string} password @param {Fetch} [send] */
-export const deletePhoto = (id, password, send = fetch) => change("DELETE", `/api/photos/${id}`, password, send);
+/** Moves the Photo to the trash. @param {number} id @param {string} password @param {Fetch} [send] @param {{ timeoutMs?: number }} [options] */
+export const deletePhoto = (id, password, send = fetch, options) => change("DELETE", `/api/photos/${id}`, password, send, options);
 
-/** Takes the Photo out of the trash. @param {number} id @param {string} password @param {Fetch} [send] */
-export const restorePhoto = (id, password, send = fetch) => change("POST", `/api/photos/${id}/restore`, password, send);
+/** Takes the Photo out of the trash. @param {number} id @param {string} password @param {Fetch} [send] @param {{ timeoutMs?: number }} [options] */
+export const restorePhoto = (id, password, send = fetch, options) =>
+  change("POST", `/api/photos/${id}/restore`, password, send, options);
+
+/**
+ * Once a Photo is deleted or restored. A Photo sent to two Frames is two Photos,
+ * so on a phone with several it says which one it was.
+ * @param {"delete" | "restore"} action @param {string} [name] the Frame's, when the phone knows several
+ */
+export function changedText(action, name) {
+  if (action === "delete") {
+    return `${name ? `Nur auf „${name}“ gelöscht` : "Gelöscht"}. Unter „Zuletzt gelöscht“ kannst du es 30 Tage lang wiederherstellen.`;
+  }
+  return `${name ? `Auf „${name}“ wiederhergestellt` : "Wiederhergestellt"}. Es ist wieder unter „Alle Fotos“ und kommt wieder in die Diashow.`;
+}
 
 /**
  * "Der Rahmen hat sich vor 12 Min. gemeldet · am Stromnetz · zeigt: Weihnachten zu Hause"
  * @param {FrameStatus | null} frame
  * @param {{ photos: Photo[], trash: Photo[] }} album where the Photo it shows is looked up
  * @param {number} now Unix seconds
+ * @param {string | null} [name] the Frame's, once the phone knows it
  */
-export function frameStatusLine(frame, album, now) {
-  if (!frame) return "Der Rahmen hat sich noch nicht gemeldet";
+export function frameStatusLine(frame, album, now, name) {
+  const who = name ? `Der Rahmen „${name}“` : "Der Rahmen";
+  if (!frame) return `${who} hat sich noch nicht gemeldet`;
   const parts = [
-    `Der Rahmen hat sich ${ago(now - frame.lastCheckIn)} gemeldet`,
+    `${who} hat sich ${ago(now - frame.lastCheckIn)} gemeldet`,
     frame.power === "mains" ? "am Stromnetz" : "mit Akku",
   ];
   // A deleted Photo stays on the Frame until its next redraw.
   const photo = [...album.photos, ...album.trash].find(({ id }) => id === frame.showing);
-  if (photo) parts.push(`zeigt: ${photo.caption || `ein Foto von ${photo.from}`}`);
+  // Sent after the last check-in, it can't be on the Frame yet: a Frame used for
+  // testing may still report another Photo with this id.
+  if (photo && photo.sent <= frame.lastCheckIn) parts.push(`zeigt: ${photo.caption || `ein Foto von ${photo.from}`}`);
   return parts.join(" · ");
 }
 

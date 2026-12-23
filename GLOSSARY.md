@@ -9,13 +9,13 @@ The viewers of the Frame. They never configure, upload or manage anything.
 _Avoid_: User, owner
 
 **Family Member**:
-One of the few people (about five) who send Photos to the Frame. Identified only by the name they give, not by an account.
+One of the few people (about five) who send Photos to a Frame, or to several. Identified only by the name they give, not by an account. Which Frames they reach depends on the family passwords their phone knows.
 _Avoid_: Uploader, user, sender, contributor
 
 ## Things
 
 **Frame**:
-The physical device in the grandparents' home: the e-ink display, its board, and its buttons.
+The physical device in a grandparents' home: the e-ink display, its board, and its buttons. There can be several, one for each side of the family. Each has a name ("Oma & Opa Nord") and its own Photos, Trash, Settings, Frame Status and family password; nothing of one reaches another.
 _Avoid_: Display, device, screen, ESP
 
 **Photo**:
@@ -27,7 +27,7 @@ An optional short text a Family Member attaches to a Photo, shown on the Frame t
 _Avoid_: Description, message, title
 
 **Upload Page**:
-The web page, saved to the home screen, where Family Members send Photos behind a shared family password.
+The web page, saved to the home screen, where Family Members send Photos. Each Frame has its own family password, shared by its Family Members; a phone can know several.
 _Avoid_: App, portal, website
 
 ## Behaviour
@@ -100,6 +100,7 @@ The Upload Page is German and says "du". It uses one word for each thing:
 | Term | On the page |
 |---|---|
 | Frame | Rahmen (der Rahmen) |
+| another Frame, added to a phone | weiterer Rahmen |
 | Photo | Foto |
 | New Photo | neues Foto |
 | Caption | Bildtext |
@@ -111,6 +112,7 @@ The Upload Page is German and says "du". It uses one word for each thing:
 | Quiet Hours | Ruhezeit |
 | landscape / portrait | Querformat / Hochformat |
 | family password | Familienpasswort |
+| a Frame whose password the phone no longer has | Passwort fehlt |
 | the Frame's check | Abruf / abrufen |
 | the Frame's check-in (Frame Status line) | sich melden ("hat sich vor 12 Min. gemeldet") |
 | Centre (editor button) | Mitte |

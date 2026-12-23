@@ -10,6 +10,12 @@ describe("The bearer check", () => {
     expect(hasBearer(withoutHeader(), "")).toBe(false);
     expect(hasBearer(withHeader("Bearer "), "")).toBe(false);
   });
+
+  it("refuses the right key when it is sent without Bearer", () => {
+    expect(hasBearer(withHeader("Bearer frame-key"), "frame-key")).toBe(true);
+    expect(hasBearer(withHeader("frame-key"), "frame-key")).toBe(false);
+    expect(hasBearer(withHeader("Basic frame-key"), "frame-key")).toBe(false);
+  });
 });
 
 describe("The family password check", () => {
@@ -22,5 +28,9 @@ describe("The family password check", () => {
     expect(hasPassword(withHeader("Bearer Gr%C3%BC%C3%9Fe%20f%C3%BCr%205%E2%82%AC"), "Grüße für 5€")).toBe(true);
     expect(hasPassword(withHeader("Bearer apfelbaum"), "apfelbaum")).toBe(true);
     expect(hasPassword(withHeader("Bearer birnbaum"), "apfelbaum")).toBe(false);
+  });
+
+  it("refuses the right password when it is sent without Bearer", () => {
+    expect(hasPassword(withHeader("apfelbaum"), "apfelbaum")).toBe(false);
   });
 });
