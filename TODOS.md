@@ -32,7 +32,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 ### Loose ends from 6, 8 and 9
 
-19. **Deploy the backend** (from 6). Follow "First deploy" in [backend/README.md](backend/README.md): create the R2 bucket, set `FRAMES` (the list of Frames with their keys and family passwords), deploy. Skip if this has already happened; the repo has no record of it. *Needed by 20 and by 13 on the real Frame.*
+19. ✅ **Deploy the backend** (from 6). Follow "First deploy" in [backend/README.md](backend/README.md): create the R2 bucket, set `FRAMES` (the list of Frames with their keys and family passwords), deploy. *Needed by 20 and by 13 on the real Frame.* Deployed with `FRAMES` on 2026-12-23. The version before it, with one Frame, had been live since 2026-12-19 or earlier.
 
 20. **Check the Upload Page on a real phone** (from 9). The hand checks at the end of [backend/README.md](backend/README.md): a sideways Photo, a HEIC, a 48 MP Photo, pinching a Crop box, and the page saved to the home screen.
 
@@ -65,7 +65,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
     Also part of it:
 
     - ✅ `tools/flash_settings.py` reads only `settings.ini`. Let it take another file, so each Frame keeps its own, and make git ignore those too: they hold secrets.
-    - ✅ If the Worker already holds Photos worth keeping, move them under the first Frame's prefix with their ids, and the Photo counter with them, so no id is handed out twice. Otherwise start empty: only then do ids start at 1 again. Let a Frame that was used for testing check in once before the first Photo is sent, or it would take a new Photo with an id it knows for an old one. *It held none (never deployed), so storage starts empty; `backend/README.md` says to let a tested Frame check in first.*
+    - ✅ If the Worker already holds Photos worth keeping, move them under the first Frame's prefix with their ids, and the Photo counter with them, so no id is handed out twice. Otherwise start empty: only then do ids start at 1 again. Let a Frame that was used for testing check in once before the first Photo is sent, or it would take a new Photo with an id it knows for an old one. *An earlier version had been deployed and its bucket held objects, but none were worth moving, so storage starts empty (decided 2026-12-23). The old objects outside `frames/` and `firmware/` are still in the bucket, unused; `backend/README.md` says to let a tested Frame check in first.*
     - ✅ Test above all that nothing crosses over: with one Frame's password or key, no request can list, load, delete or restore another Frame's Photos, or change its Settings.
     - ✅ Update PRODUCT.md, GLOSSARY.md (Frame, Family Member, the family password), `docs/api.md` and `backend/README.md`, and record the decision as ADR 0004. The alternative was a separate Worker for each family: hardly any code, but shared Photos would have to be sent twice by hand, and every deploy and firmware update repeated.
 
