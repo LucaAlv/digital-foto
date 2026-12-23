@@ -5,7 +5,8 @@
 export function hasBearer(req: Request, secret: string | undefined): boolean {
   if (!secret) return false;
   const header = req.headers.get("authorization") ?? "";
-  const given = new TextEncoder().encode(header.replace(/^Bearer /, ""));
+  if (!header.startsWith("Bearer ")) return false;
+  const given = new TextEncoder().encode(header.slice("Bearer ".length));
   const wanted = new TextEncoder().encode(secret);
   if (given.byteLength !== wanted.byteLength) return false;
   return crypto.subtle.timingSafeEqual(given, wanted);

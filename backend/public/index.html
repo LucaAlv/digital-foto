@@ -31,7 +31,7 @@
 
       <!-- Asked once, and again if it changes. -->
       <section id="password" class="screen" hidden>
-        <h1>Familienpasswort</h1>
+        <h1 tabindex="-1">Familienpasswort</h1>
         <p class="lead">Das Passwort, das Luca mit der Familie geteilt hat.</p>
         <form>
           <!-- Lets the phone's password manager file the password under a name. -->
@@ -40,6 +40,7 @@
           <input id="password-input" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required />
           <p class="problem" role="alert" hidden></p>
           <button class="primary" type="submit">Weiter</button>
+          <button class="quiet" type="button" data-action="later" hidden>Später</button>
         </form>
       </section>
 
@@ -70,11 +71,19 @@
 
         <ol class="cards"></ol>
 
+        <!-- Only on a phone that knows several Frames. -->
+        <fieldset class="frame-rows" hidden>
+          <legend>An welche Rahmen?</legend>
+          <div class="rows"></div>
+        </fieldset>
+        <p class="hint partly" hidden>Ein Teil ist schon gesendet. Bildtext und Ausschnitt dieser Fotos stehen deshalb fest. „Entfernen“ löscht nichts, was schon gesendet ist.</p>
+
         <footer class="send" hidden>
           <div role="status">
             <p class="summary"></p>
             <p class="what-next"></p>
           </div>
+          <p class="destination"></p>
           <button class="primary" type="button" data-action="send-all">Alle senden</button>
         </footer>
       </section>
@@ -86,6 +95,11 @@
           <button class="quiet" type="button" data-action="toggle-trash">Zuletzt gelöscht</button>
         </header>
         <h1>Alle Fotos</h1>
+        <div class="field frame-choice" hidden>
+          <label for="album-frame">Rahmen</label>
+          <select id="album-frame" aria-describedby="album-frame-hint"></select>
+          <p class="hint" id="album-frame-hint">Löschen gilt nur für diesen Rahmen.</p>
+        </div>
         <p class="frame-status"></p>
         <p class="album-note" role="status"></p>
         <ol class="album-cards"></ol>
@@ -99,6 +113,10 @@
           <button class="quiet" type="button" data-action="back">Zurück</button>
         </header>
         <h1 tabindex="-1">Einstellungen</h1>
+        <div class="field frame-choice" hidden>
+          <label for="settings-frame">Rahmen</label>
+          <select id="settings-frame"></select>
+        </div>
         <p class="frame-status"></p>
         <p class="settings-note" role="status"></p>
         <button class="quiet retry" type="button" data-action="reload" hidden>Noch mal versuchen</button>
@@ -129,6 +147,14 @@
           <p class="settings-result" role="status" tabindex="-1"></p>
           <button class="primary" type="submit">Speichern</button>
         </form>
+        <div class="phone-frames">
+          <div class="known-frames" hidden>
+            <h2>Rahmen auf diesem Handy</h2>
+            <ul class="frame-list"></ul>
+          </div>
+          <button class="quiet" type="button" id="add-frame">Weiteren Rahmen hinzufügen</button>
+        </div>
+        <p class="album-message frames-message" role="status" tabindex="-1"></p>
       </section>
 
       <!-- Moving and zooming one Crop. -->
@@ -163,6 +189,21 @@
           <input class="caption" maxlength="100" enterkeyhint="done" aria-label="Bildtext für dieses Foto" placeholder="Kein Bildtext" />
           <button class="quiet remove" type="button" aria-label="Dieses Foto entfernen">Entfernen</button>
         </div>
+      </li>
+    </template>
+
+    <template id="frame-tick">
+      <label class="frame-tick"><input type="checkbox" /><span></span></label>
+    </template>
+
+    <template id="frame-row">
+      <li class="frame-row">
+        <div class="frame-text">
+          <p class="frame-name"></p>
+          <p class="problem">Passwort fehlt</p>
+        </div>
+        <button class="quiet enter" type="button">Passwort eingeben</button>
+        <button class="quiet remove" type="button">Entfernen</button>
       </li>
     </template>
 

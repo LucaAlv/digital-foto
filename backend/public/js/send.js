@@ -76,10 +76,15 @@ export async function sendAll(photos, options) {
  * but the Frame has yet to fetch them. It draws one New Photo per check, and one
  * at each Slideshow change in between (wake_up.cpp), in the order they reached
  * the Worker, whoever sent them. During quiet hours it does neither (schedule.cpp).
- * @param {number} sent
+ * @param {number} sent @param {boolean} [several] whether they went to several Frames
  */
-export function whatHappensNext(sent) {
+export function whatHappensNext(sent, several = false) {
   if (sent === 0) return "";
+  if (several) {
+    return sent === 1
+      ? "Jeder Rahmen holt das Foto beim nächsten Abruf oder nach seiner Ruhezeit."
+      : "Jeder Rahmen zeigt die Fotos ab seinem nächsten Abruf, meist eins pro Abruf.";
+  }
   if (sent === 1) {
     return "Beim nächsten Abruf, oder sobald die Ruhezeit vorbei ist, holt der Rahmen das Foto, das du gesendet hast. Wenn schon andere neue Fotos warten, kommen die zuerst, meist eins pro Abruf.";
   }
@@ -155,7 +160,7 @@ export function reasonFor(res) {
 export const bearer = (password) => `Bearer ${encodeURIComponent(password)}`;
 
 /**
- * Whether the Worker takes this family password, asked when it is typed in so
+ * Which Frame this family password belongs to, asked when it is typed in so
  * a mistake shows up before any Photo is picked. Frame Status is the cheapest
  * request behind the password. A Worker that doesn't answer in time counts as
  * no connection, so the page never waits forever. (Uploads get no such limit:
@@ -163,7 +168,7 @@ export const bearer = (password) => `Bearer ${encodeURIComponent(password)}`;
  * @param {string} password
  * @param {Fetch} [send]
  * @param {{ timeoutMs?: number }} [options]
- * @returns {Promise<"right" | "wrong" | "too many tries" | "no connection">}
+ * @returns {Promise<{ status: "right", frame: { id: string, name: string } } | { status: "wrong" | "too many tries" | "no connection" }>}
  */
 export async function checkPassword(password, send = fetch, { timeoutMs = 15_000 } = {}) {
   // Not AbortSignal.timeout, which iOS 15 doesn't have.
@@ -175,11 +180,13 @@ export async function checkPassword(password, send = fetch, { timeoutMs = 15_000
       headers: { authorization: bearer(password) },
       signal: giveUp.signal,
     });
-    if (res.status === 401) return "wrong";
-    if (res.status === 429) return "too many tries";
-    return res.ok ? "right" : "no connection";
+    if (res.status === 401) return { status: "wrong" };
+    if (res.status === 429) return { status: "too many tries" };
+    if (!res.ok) return { status: "no connection" };
+    const { frame } = await res.json();
+    return { status: "right", frame: { id: frame.id, name: frame.name } };
   } catch {
-    return "no connection";
+    return { status: "no connection" };
   } finally {
     clearTimeout(timer);
   }

@@ -212,29 +212,32 @@ describe("The size warning when a Photo is picked", () => {
 });
 
 describe("Checking the family password when it is typed in", () => {
+  const nord = { id: "nord", name: "Oma & Opa Nord" };
+  const right = () => Response.json({ frame: nord, status: null });
+
   it("says so when there were too many tries", async () => {
     const worker = fakeWorker([() => new Response("Too many requests", { status: 429 })]);
 
-    expect(await checkPassword("apfelbaum", worker.fetch)).toBe("too many tries");
+    expect(await checkPassword("apfelbaum", worker.fetch)).toEqual({ status: "too many tries" });
   });
 
-  it("asks the Worker, and tells right from wrong from no connection", async () => {
+  it("asks the Worker, and tells right, with the Frame it belongs to, from wrong from no connection", async () => {
     const worker = fakeWorker([
-      () => Response.json({ status: null }),
+      right,
       () => new Response("Unauthorized", { status: 401 }),
       () => Promise.reject(new TypeError("Load failed")),
     ]);
 
-    expect(await checkPassword("apfelbaum", worker.fetch)).toBe("right");
-    expect(await checkPassword("birnbaum", worker.fetch)).toBe("wrong");
-    expect(await checkPassword("apfelbaum", worker.fetch)).toBe("no connection");
+    expect(await checkPassword("apfelbaum", worker.fetch)).toEqual({ status: "right", frame: nord });
+    expect(await checkPassword("birnbaum", worker.fetch)).toEqual({ status: "wrong" });
+    expect(await checkPassword("apfelbaum", worker.fetch)).toEqual({ status: "no connection" });
     expect(worker.requests[0]).toMatchObject({ url: "/api/frame-status", method: "GET", authorization: "Bearer apfelbaum" });
   });
 
   it("sends a password with any characters, percent-encoded as a header needs", async () => {
-    const worker = fakeWorker([() => Response.json({ status: null })]);
+    const worker = fakeWorker([right]);
 
-    expect(await checkPassword("Grüße für 5€", worker.fetch)).toBe("right");
+    expect(await checkPassword("Grüße für 5€", worker.fetch)).toEqual({ status: "right", frame: nord });
     await sendAll([readyPhoto(0x10)], { from: "Luca", password: "Grüße für 5€", caption: "", fetch: worker.fetch });
 
     const encoded = "Bearer Gr%C3%BC%C3%9Fe%20f%C3%BCr%205%E2%82%AC";
@@ -242,11 +245,11 @@ describe("Checking the family password when it is typed in", () => {
   });
 
   it("works in browsers without AbortSignal.timeout, such as iOS 15", async () => {
-    const worker = fakeWorker([() => Response.json({ status: null })]);
+    const worker = fakeWorker([right]);
     const timeout = AbortSignal.timeout;
     Object.assign(AbortSignal, { timeout: undefined });
     try {
-      expect(await checkPassword("apfelbaum", worker.fetch)).toBe("right");
+      expect(await checkPassword("apfelbaum", worker.fetch)).toEqual({ status: "right", frame: nord });
     } finally {
       Object.assign(AbortSignal, { timeout });
     }
@@ -257,7 +260,7 @@ describe("Checking the family password when it is typed in", () => {
     const silent = (_url: string, init: RequestInit) =>
       new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
 
-    expect(await checkPassword("apfelbaum", silent, { timeoutMs: 20 })).toBe("no connection");
+    expect(await checkPassword("apfelbaum", silent, { timeoutMs: 20 })).toEqual({ status: "no connection" });
   });
 });
 
@@ -278,8 +281,14 @@ describe("What happens after sending", () => {
     );
   });
 
+  it("says that each Frame fetches for itself when they went to several", () => {
+    expect(whatHappensNext(1, true)).toBe("Jeder Rahmen holt das Foto beim nächsten Abruf oder nach seiner Ruhezeit.");
+    expect(whatHappensNext(3, true)).toBe("Jeder Rahmen zeigt die Fotos ab seinem nächsten Abruf, meist eins pro Abruf.");
+  });
+
   it("says nothing when nothing was sent", () => {
     expect(whatHappensNext(0)).toBe("");
+    expect(whatHappensNext(0, true)).toBe("");
   });
 });
 
