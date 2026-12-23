@@ -68,6 +68,7 @@ Cloudflare: Pages hosts the Upload Page, R2 stores the Photos privately, and a W
 - **Family Member access:** the family password.
 - **Frame access:** each Frame has its own secret key, set when it is flashed.
 - **Schedule values and the firmware for updates:** both are served from here.
+- **Silence alert:** when a Frame hasn't checked in for more than 30 h, its own family gets an email, and another one once it is back. Only by day, and only to the addresses set for that Frame.
 
 ## Out of scope for now
 

@@ -14,6 +14,7 @@ import {
   restorePhoto,
 } from "./photos";
 import { loadSettings, readSettings, saveSettings, scheduleFor } from "./settings";
+import { checkSilence, SILENCE_CRON } from "./silence";
 
 const unauthorized = () => new Response("Unauthorized", { status: 401 });
 
@@ -26,6 +27,25 @@ async function familyFrame(req: Request, env: Env, frames: Frame[]): Promise<Fra
   const { success } = await env.PASSWORD_TRIES.limit({ key: address });
   if (!success) return new Response("Too many requests", { status: 429, headers: { "retry-after": "60" } });
   return frameWithPassword(req, frames) ?? unauthorized();
+}
+
+// Runs a job for every Frame. One that fails doesn't stop the others; the run
+// still fails afterwards, naming it, so it is seen.
+async function forEveryFrame(env: Env, what: string, job: (frame: Frame, bucket: R2Bucket) => Promise<void>) {
+  const frames = readFrames(env.FRAMES);
+  if (typeof frames === "string") throw new Error(`FRAMES is unusable: ${frames}`);
+  const failed: unknown[] = [];
+  const failedIds: string[] = [];
+  for (const frame of frames) {
+    try {
+      await job(frame, frameBucket(env.PHOTOS, frame.id));
+    } catch (error) {
+      console.error(`${what} failed for ${frame.id}:`, error);
+      failed.push(error);
+      failedIds.push(frame.id);
+    }
+  }
+  if (failed.length) throw new AggregateError(failed, `${what} failed for ${failedIds.join(", ")}`);
 }
 
 export default {
@@ -152,23 +172,15 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 
-  // Once a day (triggers in wrangler.jsonc), for every Frame. One that fails
-  // doesn't stop the others; the run still fails afterwards, so it is seen.
+  // The triggers in wrangler.jsonc. Each is a run of its own, so neither job
+  // can stop the other.
   async scheduled(controller, env): Promise<void> {
-    const frames = readFrames(env.FRAMES);
-    if (typeof frames === "string") throw new Error(`FRAMES is unusable: ${frames}`);
-    const failed: unknown[] = [];
-    const failedIds: string[] = [];
-    for (const { id } of frames) {
-      try {
-        await cleanUp(frameBucket(env.PHOTOS, id), controller.scheduledTime);
-      } catch (error) {
-        console.error(`The clean-up failed for ${id}:`, error);
-        failed.push(error);
-        failedIds.push(id);
-      }
+    const now = controller.scheduledTime;
+    if (controller.cron === SILENCE_CRON) {
+      await forEveryFrame(env, "The silence check", (frame, bucket) => checkSilence(frame, bucket, env, now));
+    } else {
+      await forEveryFrame(env, "The clean-up", (_frame, bucket) => cleanUp(bucket, now));
     }
-    if (failed.length) throw new AggregateError(failed, `The clean-up failed for ${failedIds.join(", ")}`);
   },
 } satisfies ExportedHandler<Env>;
 

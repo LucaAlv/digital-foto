@@ -112,6 +112,6 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 - ✅ **Settings page in the Upload Page.** Let the family change the Slideshow interval, check interval and quiet hours.
 - **Face-aware default Crops.** A better starting position for the two Crops on upload.
-- **Silence alert.** Email or push notification to the family when the Frame hasn't checked in for 24 h.
+- ✅ **Silence alert.** Email to a Frame's own family when it hasn't checked in for 30 h, and again once it is back. The handover (18) needs the set-up in `backend/README.md` and `alertTo` in each Frame's entry.
 - **Tilt switch.** Optional hardware to detect the Orientation automatically.
 - **Try firmware on one Frame first.** A published firmware reaches every Frame the same night, and the trial doesn't cover drawing or the keys (see SPECS.md). With several Frames given away (24), let one Frame get a new version before the others.

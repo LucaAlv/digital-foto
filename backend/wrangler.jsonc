@@ -7,12 +7,16 @@
   // The Upload Page. API paths always reach the Worker.
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "digital-foto-photos" }],
-  // The daily clean-up (cleanUp in src/photos.ts), at night in Germany. UTC.
-  "triggers": { "crons": ["0 2 * * *"] },
+  // UTC. The daily clean-up (cleanUp in src/photos.ts), at night in Germany, and
+  // the hourly silence check (SILENCE_CRON in src/silence.ts), by day.
+  "triggers": { "crons": ["0 2 * * *", "0 7-19 * * *"] },
+  // Sends the silence alert (README.md, "Silence alert").
+  "send_email": [{ "name": "EMAIL" }],
   // Requests with the family password, per address: slows down guessing. A
   // family sending Photos stays below it, since R2 takes about one a second.
   "ratelimits": [{ "name": "PASSWORD_TRIES", "namespace_id": "1001", "simple": { "limit": 100, "period": 60 } }]
-  // Secret (wrangler secret put): FRAMES, the list of Frames with their keys
-  // and family passwords (README.md, "Frames").
-  // Locally it comes from .dev.vars (see .dev.vars.example).
+  // Secrets (wrangler secret put): FRAMES, the list of Frames with their keys
+  // and family passwords (README.md, "Frames"), and ALERT_FROM, the sender of
+  // the silence alert. Not needed until a Frame has alertTo.
+  // Locally they come from .dev.vars (see .dev.vars.example).
 }

@@ -10,6 +10,7 @@ export interface Frame {
   name: string; // for the Upload Page, such as "Oma & Opa Nord"
   key: string; // the Frame's secret key, as in its settings.ini
   password: string; // the family password, as typed
+  alertTo?: unknown; // who gets the silence alert; checked in silence.ts, so a mistake there stops only that
 }
 
 // Part of a storage key, so no "/" and never empty.
@@ -49,7 +50,7 @@ export function readFrames(text: string | undefined): Frame[] | string {
   for (const [index, entry] of list.entries()) {
     const position = `Frame ${index + 1}`;
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return `${position} is not an object`;
-    const { id, name, key, password } = entry as Record<string, unknown>;
+    const { id, name, key, password, alertTo } = entry as Record<string, unknown>;
     if (!isText(id) || !ID.test(id)) {
       return `${position}: id must be 1 to 32 lowercase letters, digits or -, starting with a letter or digit`;
     }
@@ -67,7 +68,7 @@ export function readFrames(text: string | undefined): Frame[] | string {
       if (taken) return `${whose} is the same as ${taken}, as sent`;
       tokens.set(token, whose);
     }
-    frames.push({ id, name, key, password });
+    frames.push({ id, name, key, password, ...(alertTo !== undefined && { alertTo }) });
   }
   return frames;
 }
