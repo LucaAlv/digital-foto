@@ -370,7 +370,7 @@ describe("The messages", () => {
         subject: "Der Rahmen „Oma & Opa Nord“ meldet sich nicht",
         text: `Der Rahmen „Oma & Opa Nord“ hat sich seit Montag, 21. Dezember, 14:05 Uhr nicht mehr gemeldet.
 
-Frag am besten kurz nach, ob er am Stromnetz ist und ob das Internet geht. Steht „WLAN weg“ auf dem Rahmen, soll jemand dort mit dem Handy den Code auf dem Bild scannen und die neuen WLAN-Daten eingeben.
+Frag am besten kurz nach, ob er am Stromnetz ist und ob das Internet geht. Steht „WLAN weg“ auf dem Rahmen, obwohl das Internet geht, soll jemand dort mit dem Handy den Code auf dem Bild scannen und die neuen WLAN-Daten eingeben.
 
 Sobald er sich wieder meldet, bekommst du noch eine Nachricht.
 `,
