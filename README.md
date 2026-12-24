@@ -4,7 +4,7 @@
 
 Run the commands from this repository with PlatformIO (`pio`), Python 3, and `uv` installed.
 
-1. If you don't already have a `settings.ini`, copy [settings.example.ini](settings.example.ini) to `settings.ini`. Check that it has the intended Wi-Fi name and password, the photo server URL, and the same `FRAME_KEY` as the deployed Worker. Git ignores `settings.ini`.
+1. If you don't already have a `settings.ini`, copy [settings.example.ini](settings.example.ini) to `settings.ini`. Check that it has the intended Wi-Fi name and password, the photo server URL, and as `frame_key` the `key` of this Frame's entry in the Worker's `FRAMES` list (see [Frames](backend/README.md#frames)). Git ignores `settings.ini`.
 2. Connect the board by USB and close any serial monitor. To enter bootloader mode, hold **B (BOOT)** on the XIAO, press and release **R (RESET)**, then release **B**.
 3. If the board still needs the Frame firmware, upload it with `pio run -e ee04_spectra6 -t upload`. Enter bootloader mode again before the next step if the board restarted.
 4. **Flash the settings on every new board**, even if it already has the firmware. This writes the server address and credentials from `settings.ini` into the board's settings partition.
