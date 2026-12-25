@@ -46,6 +46,8 @@ public:
     virtual std::int64_t now() = 0;
     virtual std::string runningVersion() = 0;
     virtual bool saveRecord(const std::vector<std::uint8_t>& bytes) = 0;
+    // Installing takes minutes of Wi-Fi, which a low battery may not last.
+    virtual bool isBatteryLow() = 0;
     // Connects and asks the server. Nothing without a good reply.
     virtual std::optional<Published> published() = 0;
     // Downloads and checks it, and makes it the one to start next. False if the
@@ -54,7 +56,7 @@ public:
     virtual void disconnect() = 0;
 };
 
-// Looks for an update and installs it. True if the Frame must restart now, into
+// Looks for an update and installs it, unless the battery is low. True if the Frame must restart now, into
 // the new version. Call it when isDue().
 bool look(Record& record, Hardware& hardware);
 

@@ -74,6 +74,7 @@ bool look(Record& record, Hardware& hardware) {
     // Counts even if it fails or crashes, so that it isn't repeated at once.
     record.lastLook = hardware.now();
     if (!hardware.saveRecord(save(record))) return false;
+    if (hardware.isBatteryLow()) return false;
 
     const auto published = hardware.published();
     const bool wanted = published && published->version != hardware.runningVersion() &&
