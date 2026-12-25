@@ -162,12 +162,12 @@ public:
     void tidyStock() override { stock::tidy(); }
     void removeFromStock(PhotoId photo) override { stock::remove(photo); }
 
-    std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) override {
+    std::optional<check_in::Reply> checkIn(schedule::Power power, std::optional<PhotoId> showing) override {
         if (setup_.active) {
             joinInSetupMode();
             return std::nullopt;
         }
-        auto reply = network::checkIn(showing, update::runningVersion());
+        auto reply = network::checkIn(power, showing, update::runningVersion());
         wifi_ = network::takeWifiOutcome();
         return reply;
     }
@@ -366,7 +366,7 @@ public:
     setup_session::Proof proveAndSave(const setup_mode::Details& details) override {
         Serial.printf("Checking in over it, with %u bytes of internal memory free\n",
                       static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
-        const bool proven = network::checkInOver(details, state_.onPanel, update::runningVersion());
+        const bool proven = network::checkInOver(details, schedule::Power::Mains, state_.onPanel, update::runningVersion());
         network::disconnect();
         if (!proven) return setup_session::Proof::NoServer;
         const bool saved = settings::saveWifi(details);
@@ -420,7 +420,7 @@ void setup() {
         // Outside Setup Mode an update comes before everything else, so that a
         // version that crashes later on can still be replaced.
         Awake awake(*state, updateRecord, setupRecord);
-        sleepSeconds = setup_session::run(wake, isCrash(), setupRecord, wake_up::kPower, awake);
+        sleepSeconds = setup_session::run(wake, isCrash(), setupRecord, schedule::Power::Mains, awake);
         network::disconnect();
     } else {
         Serial.println("The flash can't be used");

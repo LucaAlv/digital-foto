@@ -156,15 +156,12 @@ std::optional<std::string> receiveText() {
     return received >= 0 ? std::optional(text) : std::nullopt;
 }
 
-std::optional<check_in::Reply> requestCheckIn(std::optional<PhotoId> showing,
+std::optional<check_in::Reply> requestCheckIn(schedule::Power power,
+                                              std::optional<PhotoId> showing,
                                               const std::string& firmware) {
     startRequest("/api/frame/check-in");
     http.addHeader("Content-Type", "application/json");
-    // Todo 14 tells mains from battery.
-    const std::string request = "{\"power\":\"mains\",\"showing\":" +
-                                (showing ? std::to_string(*showing) : "null") +
-                                ",\"firmware\":\"" + firmware + "\"}";
-    const int status = http.POST(String(request.c_str()));
+    const int status = http.POST(String(check_in::request(power, showing, firmware).c_str()));
     if (status != HTTP_CODE_OK) {
         Serial.printf("The check-in failed: %d\n", status);
         return std::nullopt;
@@ -181,9 +178,10 @@ std::optional<check_in::Reply> requestCheckIn(std::optional<PhotoId> showing,
 }
 }  // namespace
 
-std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing, const std::string& firmware) {
+std::optional<check_in::Reply> checkIn(schedule::Power power, std::optional<PhotoId> showing,
+                                       const std::string& firmware) {
     if (!connect(kCheckInMs)) return std::nullopt;
-    return requestCheckIn(showing, firmware);
+    return requestCheckIn(power, showing, firmware);
 }
 
 Download fetchCrop(PhotoId photo, canvas::Orientation orientation, File& file) {
@@ -276,8 +274,8 @@ TryResult tryWifi(const setup_mode::Details& details) {
     return result;
 }
 
-bool checkInOver(const setup_mode::Details& details, std::optional<PhotoId> showing,
-                 const std::string& firmware) {
+bool checkInOver(const setup_mode::Details& details, schedule::Power power,
+                 std::optional<PhotoId> showing, const std::string& firmware) {
     startedAt = millis();
     allowedMs = kCheckInMs;
     current = settings::load();
@@ -287,7 +285,7 @@ bool checkInOver(const setup_mode::Details& details, std::optional<PhotoId> show
         return false;
     }
     prepareRequests();
-    return requestCheckIn(showing, firmware).has_value();
+    return requestCheckIn(power, showing, firmware).has_value();
 }
 
 }  // namespace network

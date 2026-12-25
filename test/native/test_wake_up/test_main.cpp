@@ -31,6 +31,21 @@ static Wake noticed(NoticeRedraw redraw, Wake wake = {}) {
     return wake;
 }
 
+static Wake onBattery(Wake wake = {}) {
+    wake.power = schedule::Power::Battery;
+    return wake;
+}
+
+static Wake onLowBattery(Wake wake = {}) {
+    wake.batteryLow = true;
+    return onBattery(wake);
+}
+
+static Wake withIcon(Wake wake) {
+    wake.redrawIcon = true;
+    return wake;
+}
+
 struct PowerCut {};
 
 // A Frame, its flash and the server. Each wake-up starts from what is in flash.
@@ -57,6 +72,7 @@ public:
     // What happened on the last wake-up, in order
     std::vector<std::string> log;
     std::optional<PhotoId> reportedShowing;
+    std::optional<schedule::Power> reportedPower;
 
     // Wakes the Frame, lets it sleep as long as it wants, and returns how long.
     std::int64_t wake(const Wake& wake) {
@@ -165,12 +181,14 @@ public:
         stock.erase(photo);
     }
 
-    std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) override {
+    std::optional<check_in::Reply> checkIn(schedule::Power power,
+                                           std::optional<PhotoId> showing) override {
         log.push_back("check in");
         connected_ = true;
         pass(5);
         if (!serverUp) return std::nullopt;
         reportedShowing = showing;
+        reportedPower = power;
         check_in::Reply reply;
         reply.photos = serverPhotos;
         reply.schedule = serverSchedule;
@@ -1069,6 +1087,175 @@ void test_after_new_wifi_details_it_checks_in_at_once() {
     TEST_ASSERT_TRUE(frame.did("check in"));
 }
 
+// --- On battery ---
+
+void test_on_battery_it_checks_every_2_hours_and_the_slideshow_is_paused() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wake(onBattery(kPowerOn));
+    const auto panel = frame.panel;
+
+    for (int i = 0; i < 3; ++i) {  // until 20:00
+        const std::int64_t before = frame.time;
+        frame.wake(onBattery());
+        TEST_ASSERT_TRUE(frame.did("check in"));
+        TEST_ASSERT_TRUE(frame.reportedPower == schedule::Power::Battery);
+        TEST_ASSERT_EQUAL_INT(0, frame.draws());
+        TEST_ASSERT_INT_WITHIN(60, 2 * kHour, frame.time - before);
+    }
+    TEST_ASSERT_TRUE(frame.panel == panel);
+}
+
+void test_on_mains_it_says_so() {
+    FakeFrame frame;
+    frame.wake(kPowerOn);
+    TEST_ASSERT_TRUE(frame.reportedPower == schedule::Power::Mains);
+}
+
+void test_on_battery_a_new_photo_still_appears() {
+    FakeFrame frame;
+    frame.sendUpTo(3);
+    frame.wake(onBattery(kPowerOn));
+    frame.send(4);
+
+    frame.wake(onBattery());
+
+    TEST_ASSERT_TRUE(frame.panel == PhotoId{4});
+}
+
+// A power cut that takes the router with it, and an estimated clock after a crash.
+void test_with_an_estimated_clock_on_battery_it_tries_every_2_hours_also_at_night() {
+    FakeFrame frame;
+    frame.sendUpTo(3);
+    frame.time = kNoon + 9 * kHour;
+    frame.wakeOnly(kPowerOn);
+    frame.losePower(kMinute);
+    frame.serverUp = false;
+    frame.wake(onBattery(kPowerOn));
+
+    for (int i = 0; i < 4; ++i) {
+        const std::int64_t before = frame.time;
+        frame.wake(onBattery());
+        TEST_ASSERT_TRUE(frame.did("check in"));
+        TEST_ASSERT_INT_WITHIN(60, 2 * kHour, frame.time - before);
+    }
+}
+
+void test_back_on_mains_it_checks_in_at_the_next_wake_up() {
+    FakeFrame frame;
+    frame.sendUpTo(3);
+    frame.wakeOnly(onBattery(kPowerOn));
+    frame.pass(20 * kMinute);
+    frame.wakeOnly(onBattery());
+    TEST_ASSERT_FALSE(frame.did("check in"));
+
+    frame.wakeOnly(kTimer);
+
+    TEST_ASSERT_TRUE(frame.did("check in"));
+}
+
+// Finding out takes seconds, and a press must start its redraw at once.
+void test_after_a_press_the_power_is_judged_between_the_redraw_and_the_check() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(3 * kHour);
+    Wake wake = pressed(Button::Next);
+    wake.judgePower = [&](Wake& now) {
+        frame.log.push_back("judge");
+        now.power = schedule::Power::Battery;
+    };
+
+    const std::int64_t sleep = frame.wakeOnly(wake);
+
+    TEST_ASSERT_EQUAL_STRING("draw ", frame.log[0].substr(0, 5).c_str());
+    TEST_ASSERT_EQUAL_STRING("press done", frame.log[1].c_str());
+    TEST_ASSERT_EQUAL_STRING("judge", frame.log[2].c_str());
+    TEST_ASSERT_TRUE(frame.did("check in"));
+    TEST_ASSERT_TRUE(frame.reportedPower == schedule::Power::Battery);
+    TEST_ASSERT_INT_WITHIN(60, 2 * kHour, sleep);
+}
+
+void test_a_notice_somebody_waits_for_comes_before_the_judgement_too() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(kPowerOn);
+    frame.pass(kMinute);
+    Wake wake = noticed(NoticeRedraw::Now);
+    wake.judgePower = [&](Wake& now) {
+        frame.log.push_back("judge");
+        now.redrawNotice = NoticeRedraw::None;
+    };
+
+    frame.wakeOnly(wake);
+
+    TEST_ASSERT_EQUAL_UINT32(2, frame.log.size());
+    TEST_ASSERT_EQUAL_STRING("judge", frame.log[1].c_str());
+}
+
+void test_the_battery_icon_redraws_the_same_photo_by_day_only() {
+    FakeFrame frame;
+    frame.sendUpTo(5);
+    frame.wakeOnly(onBattery(kPowerOn));
+    const auto panel = frame.panel;
+    const auto before = frame.saved();
+    frame.pass(14 * kHour);
+    frame.wakeOnly(withIcon(onLowBattery()));
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+
+    frame.pass(5 * kHour);
+    frame.wakeOnly(withIcon(onLowBattery()));
+
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+    TEST_ASSERT_TRUE(frame.panel == panel);
+    TEST_ASSERT_TRUE(frame.saved().lastChange == before.lastChange);
+}
+
+void test_a_redraw_for_another_reason_already_brings_the_icon() {
+    FakeFrame frame;
+    frame.sendUpTo(3);
+    frame.wake(onBattery(kPowerOn));
+    frame.send(4);
+    frame.wakeOnly(withIcon(onLowBattery()));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+
+    frame.pass(kMinute);
+    frame.wakeOnly(noticed(NoticeRedraw::WhenAllowed, withIcon(onLowBattery())));
+    TEST_ASSERT_EQUAL_INT(1, frame.draws());
+}
+
+void test_the_icon_never_causes_a_blank_picture() {
+    FakeFrame frame;
+    frame.wake(onBattery(kPowerOn));
+
+    frame.wakeOnly(withIcon(onLowBattery()));
+
+    TEST_ASSERT_FALSE(frame.did("blank"));
+    TEST_ASSERT_EQUAL_INT(0, frame.draws());
+}
+
+// The redraw was too much for the battery. Trying it every 2 hours would empty it.
+void test_on_a_low_battery_a_redraw_cut_short_waits_for_a_key_or_the_mains() {
+    for (const Wake& finishes : {pressed(Button::Next), noticed(NoticeRedraw::Now), kTimer}) {
+        FakeFrame frame;
+        frame.sendUpTo(5);
+        frame.wakeOnly(kPowerOn);
+        cutRedraw(frame, onLowBattery(pressed(Button::Next)));
+        frame.losePower(0);
+        for (int i = 0; i < 4; ++i) {
+            frame.wake(noticed(NoticeRedraw::WhenAllowed, withIcon(onLowBattery())));
+            TEST_ASSERT_EQUAL_INT(0, frame.draws());
+            TEST_ASSERT_FALSE(frame.did("blank"));
+        }
+
+        const bool isAwaited = finishes.press || finishes.redrawNotice == NoticeRedraw::Now;
+        frame.wakeOnly(isAwaited ? onLowBattery(finishes) : finishes);
+
+        TEST_ASSERT_EQUAL_INT(1, frame.draws());
+        TEST_ASSERT_TRUE(frame.panel.has_value());
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_it_checks_in_every_15_minutes_by_day);
@@ -1125,5 +1312,16 @@ int main() {
     RUN_TEST(test_a_notice_on_an_empty_panel_gets_a_blank_picture);
     RUN_TEST(test_a_notice_that_cannot_be_drawn_changes_nothing);
     RUN_TEST(test_after_new_wifi_details_it_checks_in_at_once);
+    RUN_TEST(test_on_battery_it_checks_every_2_hours_and_the_slideshow_is_paused);
+    RUN_TEST(test_on_mains_it_says_so);
+    RUN_TEST(test_on_battery_a_new_photo_still_appears);
+    RUN_TEST(test_with_an_estimated_clock_on_battery_it_tries_every_2_hours_also_at_night);
+    RUN_TEST(test_back_on_mains_it_checks_in_at_the_next_wake_up);
+    RUN_TEST(test_after_a_press_the_power_is_judged_between_the_redraw_and_the_check);
+    RUN_TEST(test_a_notice_somebody_waits_for_comes_before_the_judgement_too);
+    RUN_TEST(test_the_battery_icon_redraws_the_same_photo_by_day_only);
+    RUN_TEST(test_a_redraw_for_another_reason_already_brings_the_icon);
+    RUN_TEST(test_the_icon_never_causes_a_blank_picture);
+    RUN_TEST(test_on_a_low_battery_a_redraw_cut_short_waits_for_a_key_or_the_mains);
     return UNITY_END();
 }

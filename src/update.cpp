@@ -25,7 +25,7 @@ public:
         return mounted_ && (!stock::hasState() || stock::loadState().has_value());
     }
     bool canReachServer() override {
-        const bool reached = network::checkIn(showing_, runningVersion()).has_value() &&
+        const bool reached = network::checkIn(schedule::Power::Mains, showing_, runningVersion()).has_value() &&
                              network::publishedFirmware().has_value();
         network::disconnect();
         return reached;
