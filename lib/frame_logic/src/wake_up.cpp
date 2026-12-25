@@ -87,7 +87,8 @@ private:
     // Whether the Frame changes the picture by itself. A New Photo comes with a
     // check, so several of them appear one interval apart.
     bool isChangeDue(const Wake& wake, bool checked) {
-        if (mustSpareBattery(wake)) return false;
+        // Without a current Photo no redraw of one was cut short: the first may be tried.
+        if (mustSpareBattery(wake) && state_.slideshow.current()) return false;
         // Even at night. But not right after a crash, which the redraw may have
         // caused: then the clock isn't true, and no check is due yet.
         if (!state_.onPanel) return checked || hardware_.isClockTrue();

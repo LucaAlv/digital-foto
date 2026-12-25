@@ -1234,6 +1234,31 @@ void test_the_icon_never_causes_a_blank_picture() {
     TEST_ASSERT_EQUAL_INT(0, frame.draws());
 }
 
+// Nothing was cut short yet, so there is nothing to spare the battery from. If this
+// redraw is too much, it isn't tried again.
+void test_on_a_low_battery_the_first_photo_is_tried_once() {
+    for (const bool isTooMuch : {false, true}) {
+        FakeFrame frame;
+        frame.wake(onLowBattery(kPowerOn));
+        frame.sendUpTo(3);
+
+        if (isTooMuch) {
+            cutRedraw(frame, onLowBattery());
+            frame.losePower(0);
+        } else {
+            frame.wake(onLowBattery());
+            TEST_ASSERT_EQUAL_INT(1, frame.draws());
+        }
+
+        TEST_ASSERT_TRUE(frame.panel.has_value() == !isTooMuch);
+        if (!isTooMuch) continue;
+        for (int i = 0; i < 4; ++i) {
+            frame.wake(onLowBattery());
+            TEST_ASSERT_EQUAL_INT(0, frame.draws());
+        }
+    }
+}
+
 // The redraw was too much for the battery. Trying it every 2 hours would empty it.
 void test_on_a_low_battery_a_redraw_cut_short_waits_for_a_key_or_the_mains() {
     for (const Wake& finishes : {pressed(Button::Next), noticed(NoticeRedraw::Now), kTimer}) {
@@ -1322,6 +1347,7 @@ int main() {
     RUN_TEST(test_the_battery_icon_redraws_the_same_photo_by_day_only);
     RUN_TEST(test_a_redraw_for_another_reason_already_brings_the_icon);
     RUN_TEST(test_the_icon_never_causes_a_blank_picture);
+    RUN_TEST(test_on_a_low_battery_the_first_photo_is_tried_once);
     RUN_TEST(test_on_a_low_battery_a_redraw_cut_short_waits_for_a_key_or_the_mains);
     return UNITY_END();
 }

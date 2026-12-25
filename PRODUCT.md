@@ -37,7 +37,7 @@ A redraw takes about 35 s and the panel can't update a part of itself, so no ico
 - The numbers above are the defaults. Family Members change the mains intervals and the quiet hours on the Upload Page (Settings); the battery values stay fixed.
 - The schedule values live on the server; the Frame fetches them with each check.
 - A battery icon appears in the Caption Strip only when the battery is low. If no other redraw is due, the Frame redraws the same Photo for it: once by day when the battery gets low, and once by day when the power is back.
-- The Frame notices that the power is gone or back at its next wake-up. On battery that can take 2 h by day, and until the morning at night; a key press shows it at once. If a measurement is unclear, it stays with what it knew, and right after the power comes on it assumes mains. A Frame without a battery always runs on mains.
+- The Frame notices that the power is gone or back at its next wake-up. On battery that can take 2 h by day, and until the morning at night; a key press makes it look at once. It answers the press first, so if that redraws the picture, the battery icon comes or goes only with the next redraw, at the latest at the next wake-up by day. If a measurement is unclear, it stays with what it knew, and right after the power comes on it assumes mains. A Frame without a battery always runs on mains.
 
 ### Resilience
 

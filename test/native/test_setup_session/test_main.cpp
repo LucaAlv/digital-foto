@@ -700,7 +700,8 @@ void test_a_press_is_answered_before_the_battery_is_read() {
     TEST_ASSERT_TRUE(frame.judged[0].power == schedule::Power::Battery);
 }
 
-// It comes with the next redraw or, by day, at once.
+// If the press redrew the picture, it comes with the next redraw, at the latest at the
+// next wake-up by day.
 void test_an_icon_found_missing_after_a_press_is_asked_for_again() {
     Record record;
     FakeFrame frame(record);
@@ -858,6 +859,25 @@ void test_a_phone_on_the_hotspot_is_not_thrown_off_for_a_reading() {
     TEST_ASSERT_INT64_WITHIN(kMinute, kNoon + 20 * kMinute, frame.time);
 }
 
+// The crash made it sleep in the middle of the session, so the key wakes it, and it
+// finds out about the power only after the redraw.
+void test_a_session_that_ends_after_a_press_was_answered_takes_its_notice_along() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.passSeconds = 2 * kHour;
+    frame.pressesDraw = true;
+    frame.run({}, /*crashed=*/true);
+    frame.powerGoneAt = 0;
+
+    frame.run(woken(kNext));
+
+    TEST_ASSERT_FALSE(record.active);
+    TEST_ASSERT_FALSE(record.noticeOnPanel);
+    TEST_ASSERT_EQUAL_UINT32(2, frame.redraws.size());
+    TEST_ASSERT_EQUAL_UINT32(2, frame.readings.size());  // from mains to battery, once
+    TEST_ASSERT_FALSE(frame.passes.back().checkNow);     // there is no router
+}
+
 void test_a_session_opened_by_a_hold_goes_on_without_readings() {
     Record record = held();
     FakeFrame frame(record);
@@ -946,6 +966,7 @@ int main() {
     RUN_TEST(test_a_power_cut_in_the_evening_turns_the_hotspot_off_within_minutes);
     RUN_TEST(test_the_hotspot_comes_back_after_a_reading_on_mains);
     RUN_TEST(test_a_phone_on_the_hotspot_is_not_thrown_off_for_a_reading);
+    RUN_TEST(test_a_session_that_ends_after_a_press_was_answered_takes_its_notice_along);
     RUN_TEST(test_a_session_opened_by_a_hold_goes_on_without_readings);
     RUN_TEST(test_after_a_cut_the_notice_goes_and_the_icon_comes_in_one_redraw);
     RUN_TEST(test_a_key_pressed_right_after_a_cut_is_answered_at_once_and_the_notice_goes_later);

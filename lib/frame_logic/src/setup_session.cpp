@@ -51,6 +51,10 @@ public:
             // also tells the time before the notice goes.
             wake.checkNow = change == Change::Ended && record_.entry == setup_mode::Entry::WifiLost;
             if (change != Change::None) continue;  // for the notice
+            if (std::exchange(endedInPass_, false) && record_.noticeOnPanel) {
+                justJudged_ = true;
+                continue;  // for the notice, too: the redraw came before the end
+            }
             if (!record_.active) break;
             wake = serve();
         }
@@ -61,7 +65,9 @@ private:
     Change pass(Wake wake) {
         if (wake.press || byPerson_) {
             wake.judgePower = [this](Wake& now) {
+                const bool wasActive = record_.active;
                 judgePower();
+                endedInPass_ = wasActive && !record_.active;
                 bringUpToDate(now);
             };
         } else {
@@ -251,6 +257,7 @@ private:
     std::int64_t passSeconds_ = 1;
     std::int64_t judgedAt_ = 0;
     bool justJudged_ = false;
+    bool endedInPass_ = false;  // the session, because the power was found gone
     bool hotspotUp_ = false;
     std::optional<std::int64_t> hotspotTriedAt_;
     std::optional<setup_mode::Details> submitted_;  // not tried yet
