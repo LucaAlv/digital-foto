@@ -86,6 +86,14 @@ bool readSchedule(JsonVariantConst value, schedule::Values& values) {
 }
 }  // namespace
 
+std::string request(schedule::Power power, std::optional<PhotoId> showing,
+                    const std::string& firmware) {
+    return std::string("{\"power\":\"") +
+           (power == schedule::Power::Mains ? "mains" : "battery") +
+           "\",\"showing\":" + (showing ? std::to_string(*showing) : "null") +
+           ",\"firmware\":\"" + firmware + "\"}";
+}
+
 std::optional<Reply> parse(const std::string& json) {
     JsonDocument doc;
     TextReader reader(json);

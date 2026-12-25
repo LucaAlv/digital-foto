@@ -23,6 +23,11 @@ struct Reply {
     std::int64_t time = 0;  // the server's clock in Unix seconds
 };
 
+// What the Frame says when it checks in, as JSON text. showing: the Photo on the
+// panel, if any. firmware: the running version.
+std::string request(schedule::Power power, std::optional<PhotoId> showing,
+                    const std::string& firmware);
+
 // The reply in this JSON text. Nothing if any part of it is missing or makes no
 // sense, or if anything follows it: a Photo missing from the list counts as
 // deleted, so half a reply must not pass for a whole one. Treat that like being
