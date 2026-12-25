@@ -5,7 +5,9 @@
 namespace caption_strip {
 
 namespace {
-constexpr int kMargin = 16;  // left and right, and between text and notice
+constexpr int kMargin = 16;  // left and right, and between text, notice and icon
+constexpr int kIconWidth = 42;  // the battery with its contact
+constexpr int kIconHeight = 22;
 constexpr int kModulePixels = 5;
 constexpr int kQuietZone = 4 * kModulePixels;  // white around a QR code
 const std::string kEllipsis = "\u2026";
@@ -15,6 +17,21 @@ std::string trimmed(const std::string& s) {
     if (first == std::string::npos) return "";
     auto last = s.find_last_not_of(' ');
     return s.substr(first, last - first + 1);
+}
+
+// A battery with one bar left, in red.
+void drawBattery(canvas::Canvas& canvas, int x, int y) {
+    constexpr int kLine = 3;
+    constexpr int kContact = 4;
+    constexpr int kBar = 7;
+    constexpr int kBody = kIconWidth - kContact;
+    const auto red = canvas::Colour::Red;
+    canvas.fillRect(x, y, kBody, kIconHeight, red);
+    canvas.fillRect(x + kLine, y + kLine, kBody - 2 * kLine, kIconHeight - 2 * kLine,
+                    canvas::Colour::White);
+    canvas.fillRect(x + 2 * kLine, y + 2 * kLine, kBar, kIconHeight - 4 * kLine, red);
+    canvas.fillRect(x + kBody, y + kIconHeight / 4, kContact, kIconHeight - 2 * (kIconHeight / 4),
+                    red);
 }
 }  // namespace
 
@@ -46,16 +63,21 @@ std::string fit(const bitmap_font::Font& font, const std::string& text, int maxW
 }
 
 void draw(canvas::Canvas& canvas, const bitmap_font::Font& font, const std::string& text,
-          const std::string& notice) {
+          const std::string& notice, bool batteryLow) {
     int top = canvas.height() - kHeight;
     canvas.fillRect(0, top, canvas.width(), kHeight, canvas::Colour::White);
     int baseline = top + (kHeight + font.ascent - font.descent) / 2;
 
     int textEnd = canvas.width() - kMargin;
-    std::string shownNotice = fit(font, notice, canvas.width() - 2 * kMargin);
+    if (batteryLow) {
+        const int iconX = textEnd - kIconWidth;
+        drawBattery(canvas, iconX, top + (kHeight - kIconHeight) / 2);
+        textEnd = iconX - kMargin;
+    }
+    std::string shownNotice = fit(font, notice, textEnd - kMargin);
     int noticeWidth = bitmap_font::textWidth(font, shownNotice);
     if (noticeWidth > 0) {
-        int noticeX = canvas.width() - kMargin - noticeWidth;
+        int noticeX = textEnd - noticeWidth;
         bitmap_font::drawText(canvas, font, noticeX, baseline, shownNotice, canvas::Colour::Red);
         textEnd = noticeX - kMargin;
     }

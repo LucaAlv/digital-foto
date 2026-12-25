@@ -8,10 +8,12 @@
 #include "firmware_update.h"
 #include "frame_state.h"
 #include "local_stock.h"
+#include "power_source.h"
 #include "setup_mode.h"
 
 // The flash: the Local Stock in /photos, the Frame's state in /state, and what it
-// remembers about firmware updates in /update and about Setup Mode in /setup.
+// remembers about firmware updates in /update, about Setup Mode in /setup and about
+// its battery in /power.
 // A Photo is the folder /photos/<id> with both Crops and its info. Any other
 // folder there is left over from something that was interrupted.
 namespace stock {
@@ -29,6 +31,9 @@ bool saveUpdateRecord(const std::vector<std::uint8_t>& bytes);
 
 setup_mode::Record loadSetupRecord();
 bool saveSetupRecord(const std::vector<std::uint8_t>& bytes);
+
+power_source::Record loadPowerRecord();
+bool savePowerRecord(const std::vector<std::uint8_t>& bytes);
 
 // The complete Photos.
 std::vector<local_stock::Photo> list();

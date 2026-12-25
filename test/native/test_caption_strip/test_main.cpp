@@ -189,6 +189,94 @@ void test_a_notice_wider_than_the_strip_is_cut_at_its_end() {
     for (int x = 464; x < 480; ++x) TEST_ASSERT_EQUAL(Colour::White, c.get(x, middle));
 }
 
+// --- The battery icon ---
+
+// The columns of the strip that hold this colour, from first to last.
+static std::pair<int, int> columnsOf(const Canvas& c, Colour colour) {
+    std::pair<int, int> columns{c.width(), -1};
+    for (int x = 0; x < c.width(); ++x) {
+        for (int y = c.height() - caption_strip::kHeight; y < c.height(); ++y) {
+            if (c.get(x, y) != colour) continue;
+            columns.first = std::min(columns.first, x);
+            columns.second = std::max(columns.second, x);
+        }
+    }
+    return columns;
+}
+
+static std::uint32_t checksum(const std::vector<std::uint8_t>& bytes) {
+    std::uint32_t sum = 2166136261u;  // FNV-1a
+    for (const std::uint8_t byte : bytes) sum = (sum ^ byte) * 16777619u;
+    return sum;
+}
+
+void test_the_battery_icon_is_red_at_the_right_margin_in_both_orientations() {
+    for (const Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        auto frame = blackFrame();
+        Canvas c(frame.data(), orientation);
+        caption_strip::draw(c, kBox, "", "", /*batteryLow=*/true);
+
+        // 42 pixels wide, up to the 16 pixels of the margin.
+        const auto [first, last] = columnsOf(c, Colour::Red);
+        TEST_ASSERT_EQUAL_INT(c.width() - 16 - 42, first);
+        TEST_ASSERT_EQUAL_INT(c.width() - 17, last);
+
+        // An outline with one bar at its left end, so mostly empty.
+        const int middle = c.height() - caption_strip::kHeight / 2;
+        std::string row;
+        for (int x = first; x <= last; ++x) row += c.get(x, middle) == Colour::Red ? '#' : '.';
+        TEST_ASSERT_EQUAL_STRING("###...#######......................#######", row.c_str());
+        // Nothing sticks out of the strip.
+        TEST_ASSERT_EQUAL(Colour::Black, c.get(first, c.height() - caption_strip::kHeight - 1));
+    }
+}
+
+void test_the_notice_and_the_text_make_room_for_the_icon() {
+    for (const Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        auto frame = blackFrame();
+        Canvas c(frame.data(), orientation);
+        // One "B" is 10 wide and ends 16 pixels before the icon; so does the text
+        // before the notice.
+        caption_strip::draw(c, kBox, std::string(100, 'A'), "B", /*batteryLow=*/true);
+
+        const int icon = c.width() - 16 - 42;
+        const int notice = icon - 16 - 10;
+        TEST_ASSERT_EQUAL_INT(notice, columnsOf(c, Colour::Red).first);
+        TEST_ASSERT_TRUE(columnsOf(c, Colour::Black).second < notice - 16);
+        const int middle = c.height() - caption_strip::kHeight / 2;
+        for (int x = icon - 16; x < icon; ++x) TEST_ASSERT_EQUAL(Colour::White, c.get(x, middle));
+    }
+}
+
+void test_without_a_notice_long_text_stops_before_the_icon() {
+    auto frame = blackFrame();
+    Canvas c(frame.data(), Orientation::Portrait);
+    caption_strip::draw(c, kBox, std::string(100, 'A'), "", /*batteryLow=*/true);
+    TEST_ASSERT_TRUE(columnsOf(c, Colour::Black).second < 480 - 16 - 42 - 16);
+}
+
+// A session opened by a hold goes on when the battery gets low.
+void test_the_notice_of_a_session_opened_by_a_hold_fits_beside_the_icon() {
+    auto frame = blackFrame();
+    Canvas c(frame.data(), Orientation::Portrait);
+    const auto& font = bitmap_font::kStripFont;
+    const std::string notice = setup_mode::noticeText(setup_mode::Entry::Hold);
+    TEST_ASSERT_EQUAL_STRING(notice.c_str(),
+                             caption_strip::fit(font, notice, 480 - 3 * 16 - 42).c_str());
+}
+
+// The checksums are from before there was an icon.
+void test_without_the_icon_the_strip_is_as_it_always_was() {
+    for (const auto& [orientation, expected] : {std::pair{Orientation::Landscape, 0xEB544718u},
+                                                std::pair{Orientation::Portrait, 0x0A3B7790u}}) {
+        auto frame = blackFrame();
+        Canvas c(frame.data(), orientation);
+        caption_strip::draw(c, bitmap_font::kStripFont, "Von Luca · Weihnachten zu Hause",
+                            "WLAN einrichten", /*batteryLow=*/false);
+        TEST_ASSERT_EQUAL_HEX32(expected, checksum(frame));
+    }
+}
+
 // --- The QR code's panel ---
 
 static const std::vector<std::string> kLogin = {"WLAN Bilderrahmen", "Passwort:", "mmmmmmmmmm",
@@ -359,6 +447,13 @@ void test_dump_the_panel_in_setup_mode() {
                          (entry == setup_mode::Entry::Hold ? "-hold" : "-lost") + ".bmp",
                      c);
         }
+        auto frame = blueFrame();
+        Canvas c(frame.data(), orientation);
+        caption_strip::draw(c, font, "Von Luca · Weihnachten zu Hause", "", /*batteryLow=*/true);
+        writeBmp(std::string(folder) + "/" +
+                     (orientation == Orientation::Landscape ? "landscape" : "portrait") +
+                     "-battery.bmp",
+                 c);
     }
 }
 
@@ -383,6 +478,11 @@ int main() {
     RUN_TEST(test_with_a_notice_long_text_is_cut_before_it);
     RUN_TEST(test_a_notice_too_wide_for_any_text_is_never_drawn_over);
     RUN_TEST(test_a_notice_wider_than_the_strip_is_cut_at_its_end);
+    RUN_TEST(test_the_battery_icon_is_red_at_the_right_margin_in_both_orientations);
+    RUN_TEST(test_the_notice_and_the_text_make_room_for_the_icon);
+    RUN_TEST(test_without_a_notice_long_text_stops_before_the_icon);
+    RUN_TEST(test_the_notice_of_a_session_opened_by_a_hold_fits_beside_the_icon);
+    RUN_TEST(test_without_the_icon_the_strip_is_as_it_always_was);
     RUN_TEST(test_the_qr_panel_sits_at_the_right_on_top_of_the_strip_in_both_orientations);
     RUN_TEST(test_the_qr_panel_leaves_the_strip_alone);
     RUN_TEST(test_the_qr_code_has_5_pixel_modules_and_a_white_border_of_four);

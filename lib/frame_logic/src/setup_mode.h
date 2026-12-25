@@ -51,10 +51,14 @@ std::string makePassword(const Random& random);
 void noteWifi(Record& record, std::int64_t now, WifiOutcome wifi, schedule::Seconds checkEvery);
 
 // Call it after every wake-up, after noteWifi(). Starts a session on mains when
-// the Wi-Fi has been gone for an hour, and ends one if the old Wi-Fi is back (a
-// WifiLost session) or its time is up (a Hold session).
+// the Wi-Fi has been gone for an hour, and ends one if the old Wi-Fi is back or
+// the power is gone (a WifiLost session) or its time is up (a Hold session).
 Change afterWake(Record& record, std::int64_t now, schedule::Power power, WifiOutcome wifi,
                  const Random& random);
+// The Frame runs on battery, so the router probably has no power either. Without
+// Wi-Fi, that time doesn't count, and a WifiLost session ends. afterWake() calls
+// this itself.
+Change onBattery(Record& record);
 // Somebody held the Orientation button: starts a session or ends it.
 Change onHold(Record& record, std::int64_t now, const Random& random);
 // A visitor sent the form.

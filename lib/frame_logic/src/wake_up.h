@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 #include "button_action.h"
@@ -12,9 +13,6 @@
 // One wake-up from start to sleep: carry out a press, check in, fill the Local
 // Stock, change the picture.
 namespace wake_up {
-
-// Todo 14 tells mains from battery.
-constexpr schedule::Power kPower = schedule::Power::Mains;
 
 struct KeyPress {
     button_press::Button button;
@@ -34,6 +32,14 @@ struct Wake {
     std::optional<KeyPress> press;  // the key that woke the Frame
     NoticeRedraw redrawNotice = NoticeRedraw::None;
     bool checkNow = false;  // even if no check is due
+
+    schedule::Power power = schedule::Power::Mains;
+    bool batteryLow = false;
+    bool redrawIcon = false;  // to bring or remove the battery icon, by day
+    // Finds out what the Frame runs on, and brings this Wake up to date. Takes
+    // seconds, so it is called after the redraws that somebody waits for. Empty if
+    // the Wake is already right.
+    std::function<void(Wake&)> judgePower = nullptr;
 };
 
 enum class Download {
@@ -69,9 +75,10 @@ public:
     virtual void tidyStock() = 0;
     virtual void removeFromStock(PhotoId photo) = 0;
 
-    // Connects and checks in. showing: the Photo on the panel. Nothing without
-    // a good reply.
-    virtual std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) = 0;
+    // Connects and checks in, saying what the Frame runs on and which Photo is on
+    // the panel. Nothing without a good reply.
+    virtual std::optional<check_in::Reply> checkIn(schedule::Power power,
+                                                   std::optional<PhotoId> showing) = 0;
     // Puts both Crops next to the stock, and addToStock() then moves them in,
     // in place of an older version. Until then the stock is as it was.
     virtual Download download(const check_in::Photo& photo) = 0;

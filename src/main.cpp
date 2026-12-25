@@ -12,12 +12,14 @@
 #include <utility>
 #include <vector>
 #include "TFT_eSPI.h"
+#include "battery.h"
 #include "canvas.h"
 #include "caption_strip.h"
 #include "crop_format.h"
 #include "hotspot.h"
 #include "keys.h"
 #include "network.h"
+#include "power_source.h"
 #include "settings.h"
 #include "setup_mode.h"
 #include "setup_session.h"
@@ -106,7 +108,7 @@ constexpr std::uint32_t kShortestLedMs = 500;
 
 class Board : public wake_up::Hardware {
 public:
-    explicit Board(setup_mode::Record& setup) : setup_(setup) {}
+    Board(setup_mode::Record& setup, power_source::Record& power) : setup_(setup), power_(power) {}
 
     // What the check-ins since the last call learned about the Wi-Fi.
     setup_mode::WifiOutcome takeWifiOutcome() {
@@ -162,12 +164,13 @@ public:
     void tidyStock() override { stock::tidy(); }
     void removeFromStock(PhotoId photo) override { stock::remove(photo); }
 
-    std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing) override {
+    std::optional<check_in::Reply> checkIn(schedule::Power power,
+                                           std::optional<PhotoId> showing) override {
         if (setup_.active) {
             joinInSetupMode();
             return std::nullopt;
         }
-        auto reply = network::checkIn(showing, update::runningVersion());
+        auto reply = network::checkIn(power, showing, update::runningVersion());
         wifi_ = network::takeWifiOutcome();
         return reply;
     }
@@ -180,13 +183,14 @@ public:
     void disconnect() override { network::disconnect(); }
 
 private:
-    // The picture in the frame buffer with its Caption Strip and, in Setup Mode,
-    // the notice and the QR code.
+    // The picture in the frame buffer with its Caption Strip, the battery icon if
+    // the battery is low and, in Setup Mode, the notice and the QR code.
     void show(std::uint8_t* frame, canvas::Orientation orientation, const std::string& text,
               const char* what) {
         canvas::Canvas canvas(frame, orientation);
         caption_strip::draw(canvas, bitmap_font::kStripFont, text,
-                            setup_.active ? setup_mode::noticeText(setup_.entry) : "");
+                            setup_.active ? setup_mode::noticeText(setup_.entry) : "",
+                            power_.low);
         if (setup_.active) {
             if (qrPassword_ != setup_.password) {
                 qrPassword_ = setup_.password;
@@ -197,6 +201,7 @@ private:
         }
         refreshPanel(what);
         setup_mode::onDrawn(setup_);
+        power_source::onDrawn(power_);
     }
 
     // Only looks whether the old Wi-Fi is back: there is no memory for https
@@ -225,6 +230,7 @@ private:
     }
 
     setup_mode::Record& setup_;
+    power_source::Record& power_;
     setup_mode::WifiOutcome wifi_ = setup_mode::WifiOutcome::NotTried;
     std::string qrPassword_;  // the one in qr_
     QrCode qr_;
@@ -280,7 +286,12 @@ static void endTrial(bool mounted) {
     Serial.println("This firmware is new and on trial");
     failTrialIfAsked();
     const auto state = mounted ? stock::loadState() : std::nullopt;
-    if (update::passesTrial(mounted, state ? state->onPanel : std::nullopt)) {
+    // For the trial's check-in only. The session judges again and keeps the result.
+    power_source::Record power;
+    if (mounted) power = stock::loadPowerRecord();
+    if (isPowerOn()) power_source::onColdStart(power);
+    power_source::judge(power, battery::read);
+    if (update::passesTrial(mounted, power.power, state ? state->onPanel : std::nullopt)) {
         Serial.println("It stays");
         update::keep();
     } else {
@@ -301,7 +312,7 @@ static void updateIfDue(const wake_up::Wake& wake, firmware_update::Record& reco
 #endif
     if (!due) return;
     Serial.println("Looking for new firmware");
-    if (!update::look(record)) return;
+    if (!update::look(record, wake.batteryLow)) return;
     Serial.println("Restarting into it");
     Serial.flush();
     esp_restart();
@@ -314,8 +325,9 @@ constexpr std::uint32_t kAnswerFormMs = 1500;
 // The board as setup_session needs it.
 class Awake : public setup_session::Hardware {
 public:
-    Awake(frame_state::State& state, firmware_update::Record& update, setup_mode::Record& setup)
-        : state_(state), update_(update), board_(setup) {}
+    Awake(frame_state::State& state, firmware_update::Record& update, setup_mode::Record& setup,
+          power_source::Record& power)
+        : state_(state), update_(update), power_(power), board_(setup, power) {}
 
     std::int64_t secondsNow() override { return time(nullptr); }
     setup_mode::Random random() override { return {esp_random(), esp_random(), esp_random()}; }
@@ -324,6 +336,10 @@ public:
     bool saveRecord(const std::vector<std::uint8_t>& bytes) override {
         return stock::saveSetupRecord(bytes);
     }
+    bool savePowerRecord(const std::vector<std::uint8_t>& bytes) override {
+        return stock::savePowerRecord(bytes);
+    }
+    power_source::Reading readBattery() override { return battery::read(); }
 
     void updateIfDue(const wake_up::Wake& wake) override {
         ::updateIfDue(wake, update_, state_.timezone);
@@ -344,6 +360,7 @@ public:
 
     bool startHotspot(const std::string& password) override { return hotspot::start(password); }
     void stopHotspot() override { hotspot::stop(); }
+    bool phoneConnected() override { return hotspot::phoneConnected(); }
     void startServing() override {
         hotspot::refreshNetworks();
         keys::startWatch();
@@ -366,7 +383,8 @@ public:
     setup_session::Proof proveAndSave(const setup_mode::Details& details) override {
         Serial.printf("Checking in over it, with %u bytes of internal memory free\n",
                       static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
-        const bool proven = network::checkInOver(details, state_.onPanel, update::runningVersion());
+        const bool proven = network::checkInOver(details, power_.power, state_.onPanel,
+                                                 update::runningVersion());
         network::disconnect();
         if (!proven) return setup_session::Proof::NoServer;
         const bool saved = settings::saveWifi(details);
@@ -378,6 +396,7 @@ public:
 private:
     frame_state::State& state_;
     firmware_update::Record& update_;
+    power_source::Record& power_;
     Board board_;
 };
 
@@ -417,10 +436,11 @@ void setup() {
         }
         auto updateRecord = stock::loadUpdateRecord();
         auto setupRecord = stock::loadSetupRecord();
-        // Outside Setup Mode an update comes before everything else, so that a
-        // version that crashes later on can still be replaced.
-        Awake awake(*state, updateRecord, setupRecord);
-        sleepSeconds = setup_session::run(wake, isCrash(), setupRecord, wake_up::kPower, awake);
+        auto powerRecord = stock::loadPowerRecord();
+        // Outside Setup Mode an update comes before everything else but a look at the
+        // battery, so that a version that crashes later on can still be replaced.
+        Awake awake(*state, updateRecord, setupRecord, powerRecord);
+        sleepSeconds = setup_session::run(wake, isCrash(), setupRecord, powerRecord, awake);
         network::disconnect();
     } else {
         Serial.println("The flash can't be used");

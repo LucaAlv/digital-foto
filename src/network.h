@@ -13,9 +13,10 @@
 // about 2 minutes at most; downloads that don't fit in end as Stopped.
 namespace network {
 
-// Connects and checks in. Nothing without a good reply. firmware: the running
-// version.
-std::optional<check_in::Reply> checkIn(std::optional<PhotoId> showing, const std::string& firmware);
+// Connects and checks in, saying what check_in::request() says. Nothing without a
+// good reply.
+std::optional<check_in::Reply> checkIn(schedule::Power power, std::optional<PhotoId> showing,
+                                       const std::string& firmware);
 
 // Writes one Crop into the file. Done only if it is exactly one Crop long.
 wake_up::Download fetchCrop(PhotoId photo, canvas::Orientation orientation, File& file);
@@ -45,7 +46,7 @@ setup_mode::TryResult tryWifi(const setup_mode::Details& details);
 // Checks in over the network tryWifi() joined, with the hotspot off by now. Never
 // goes back to the stored network, which would prove nothing. True if the server
 // gave a good reply.
-bool checkInOver(const setup_mode::Details& details, std::optional<PhotoId> showing,
-                 const std::string& firmware);
+bool checkInOver(const setup_mode::Details& details, schedule::Power power,
+                 std::optional<PhotoId> showing, const std::string& firmware);
 
 }  // namespace network

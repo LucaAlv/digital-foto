@@ -102,6 +102,7 @@ struct FakeFrame : Hardware {
     std::optional<Published> onServer = Published{kNew, 1000};
     bool flashWorks = true;
     bool downloadWorks = true;
+    bool batteryLow = false;
 
     std::vector<std::uint8_t> flash;
     std::vector<std::string> installed;
@@ -123,6 +124,7 @@ struct FakeFrame : Hardware {
         if (flashWorks) flash = bytes;
         return flashWorks;
     }
+    bool isBatteryLow() override { return batteryLow; }
     std::optional<Published> published() override {
         TEST_ASSERT_EQUAL_INT64_MESSAGE(time, restore(flash).lastLook, "a crash now would repeat the look at once");
         asked = connected = true;
@@ -190,6 +192,19 @@ static void test_if_the_flash_takes_no_record_it_does_not_look() {
     TEST_ASSERT_FALSE(isDue(frame.time, record, kGermany));
 }
 
+static void test_on_a_low_battery_nothing_is_installed_until_the_next_night() {
+    FakeFrame frame;
+    frame.batteryLow = true;
+    TEST_ASSERT_FALSE(frame.lookAgain());
+    TEST_ASSERT_FALSE(frame.asked);
+    TEST_ASSERT_TRUE(frame.installed.empty());
+    // Or the Frame would wake for it every second.
+    TEST_ASSERT_EQUAL_INT64(24 * kHour, secondsUntilDue(kNight, restore(frame.flash), kGermany));
+
+    frame.batteryLow = false;
+    TEST_ASSERT_TRUE(frame.lookAgain());
+}
+
 // The trial
 
 struct FakeTrial : Trial {
@@ -246,6 +261,7 @@ int main() {
     RUN_TEST(test_another_version_gets_its_own_tries);
     RUN_TEST(test_a_failed_download_does_not_use_up_a_try);
     RUN_TEST(test_if_the_flash_takes_no_record_it_does_not_look);
+    RUN_TEST(test_on_a_low_battery_nothing_is_installed_until_the_next_night);
     RUN_TEST(test_a_version_that_works_stays);
     RUN_TEST(test_a_version_that_cannot_read_the_flash_goes);
     RUN_TEST(test_a_short_outage_does_not_fail_the_trial);

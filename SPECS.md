@@ -70,9 +70,42 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
 - LiPo connector: JST 2.0 mm, 3.7 V. Charging IC on board (charges over USB-C). Power switch on board.
 - **Check the battery's polarity** against the board's markings before connecting. JST batteries are sold wired both ways.
-- Battery voltage: reads on A0 / GPIO1. Set A5 / GPIO6 high to enable the measurement and wait about 10 ms. Voltage = `raw / 4096 * 7.16`.
+- Battery voltage: reads on A0 / GPIO1, through a divider that halves it. Set A5 / GPIO6 high to enable the measurement and wait about 10 ms. The firmware uses `analogReadMilliVolts(1) * 2`. Not `BAT_VOLT_PIN`: in the board's variant that is GPIO10, the panel's DC pin.
 - Seeed claims about 3 months per charge with default settings. They publish no deep-sleep current figure.
 - Our battery: 2000 mAh 3.7 V LiPo. It's a backup only, and may be left out if too large for the case.
+- The board's green LED, seen on ours: steady while charging, off when full, blinking without a battery.
+
+### Mains or battery
+
+The pin sees only the battery, never the USB power, and a battery on the charger has the same voltage as a full one off it. But load pulls the voltage down only when the battery has to supply it. So the Frame compares the voltage at rest with the voltage while a hotspot is on (`src/battery.cpp`, judged in `power_source`).
+
+Measured on our board and battery at room temperature, 23 to 25 December 2026. Averages of five measurements, each at rest and 0.5 s and 2 s after the hotspot came on:
+
+| | At rest | Drop with the hotspot on |
+|---|---|---|
+| Laptop, charging | 4.01–4.13 V | −3.4 to 2.2 mV |
+| Charger, battery nearly empty to nearly full | 3.58–4.17 V | −1.8 to 2.4 mV |
+| Charger, battery full | 4.13 V | −2.0 to −1.3 mV |
+| Charger, no battery | jumps between 2.6 and 4.2 V | anything; samples differ by 880 mV and more |
+| Battery only, full | 4.11 V | 10.1 to 14.8 mV |
+| Battery only, running down to 3.35 V | 4.11–3.35 V | 12.8 to 26.4 mV |
+
+A single measurement isn't enough: on mains it reached 9 mV, on battery it went down to 9 mV. The noise on mains lasts longer than 40 ms, so the samples have to be spread out. Two cores of busy CPU instead of the hotspot pull the voltage down by only 5 mV, which is too little.
+
+The Frame's own reading takes about 3 s: 8 samples at rest, 8 with the hotspot on, 8 at rest, 100 ms apart. Tried on the board: −2.2 to −0.5 mV on mains (54 readings), 11.4 to 14.1 mV on battery (27), also right after a redraw.
+
+| Judgement | When |
+|---|---|
+| Mains | the drop is 4 mV or less, or the samples differ by more than 200 mV (no battery) |
+| Battery | the drop is 8.5 mV or more, and going from mains to battery takes two such readings in a row |
+| As before | in between; mains after a power-on or reset |
+| Low | on battery with 3.55 V or less at rest. Stays until the mains are back, or until a power-on or reset |
+
+- **Low:** the run-down with the hotspot and both cores busy took 23 h to 3.3 V under load, and a quarter of that was left at 3.55 V. The Frame rests longer between readings and so reads a little higher: about a fifth. A redraw pulled the voltage down by up to 35 mV and still worked at 3.35 V.
+- **A different battery** needs new measurements. One with less internal resistance drops less and could pass for mains. Cold and age make the drop larger.
+- **When it reads:** at every wake-up before the Wi-Fi, but after the redraw if a key woke it. Not after a crash, which the load may have caused, and not while Setup Mode's hotspot is on.
+
+To test by hand, `-D TEST_BATTERY_LOW` in `PLATFORMIO_BUILD_FLAGS` makes every battery count as low. Never publish such a version.
 
 ## Software
 
@@ -87,6 +120,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 | `/state` | Slideshow, Back history, Orientation, the Photo on the panel, last check and last change, Schedule values and time zone (`frame_state`) |
 | `/update` | when the Frame last looked for new firmware, and which version it tried how often (`firmware_update`) |
 | `/setup` | whether Setup Mode runs, its hotspot's password, whether its notice is on the panel, and since when the Wi-Fi is gone (`setup_mode`) |
+| `/power` | mains or battery, whether the battery is low, and whether its icon is on the panel (`power_source`) |
 | `/photos/<id>/` | a stocked Photo: `landscape.bin`, `portrait.bin` and `info` (version, name, Caption) |
 | `/photos/<id>.part/`, `/photos/<id>.old/` | a download under way, a Photo being deleted or replaced; after a power cut a replacement is finished at the next start, and anything else left over is deleted at the next check |
 
@@ -106,6 +140,7 @@ The XIAO's own LED is on GPIO21 (`LED_BUILTIN`) and lights when the pin is low.
 
   - New Wi-Fi details go into the `nvs` partition as one entry, `wifi`, next to the flashed ones, and win over them. Running `flash_settings.py` again removes them.
   - The Frame never talks to the server while the hotspot is on, as there isn't enough memory for both. So there are no check-ins and no updates in Setup Mode, and new details are proven with the hotspot off for a moment. While a phone is on the hotspot, the Frame doesn't look for the old Wi-Fi either.
+  - A session that started because the Wi-Fi was gone ends on battery. To find out, the Frame switches the hotspot off for several seconds every 5 min, unless a phone is on it.
   - It starts only after a new version's trial. If the Frame crashes in Setup Mode, it sleeps once before opening the hotspot again; a second crash ends the session.
   - The form, the notice and the QR panel can be looked at without a Frame: `SETUP_DUMP_DIR=<folder> pio test -e native -f "native/test_setup_form" -f "native/test_caption_strip"` writes them there as HTML and BMP.
 

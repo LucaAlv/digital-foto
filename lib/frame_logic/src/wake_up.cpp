@@ -13,18 +13,21 @@ public:
           saved_(frame_state::save(state)),
           stocked_(hardware.stocked()) {}
 
-    std::int64_t run(const Wake& wake) {
+    std::int64_t run(Wake wake) {
+        power_ = wake.power;
         estimateClock();
         if (wake.press) carryOut(*wake.press);
-        const bool check = isCheckDue(wake);
         // Somebody waits for this one, and the downloads can take minutes.
         if (!drew_ && wake.redrawNotice == NoticeRedraw::Now) {
             if (isChangeDue(wake, /*checked=*/false)) drawNext();
-            if (!drew_) redrawNotice();
+            if (!drew_) redrawShown();
         }
+        if (wake.judgePower) wake.judgePower(wake);
+        power_ = wake.power;
+        const bool check = isCheckDue(wake);
         if (check) checkIn();
         if (isChangeDue(wake, check)) drawNext();
-        if (!drew_ && mayRedrawNotice(wake.redrawNotice)) redrawNotice();
+        if (!drew_ && (mayRedrawNotice(wake) || mayRedrawIcon(wake))) redrawShown();
         save();
         return secondsToSleep();
     }
@@ -42,14 +45,16 @@ private:
         const auto local = [&](std::int64_t utc) {
             return local_time::toLocal(utc, state_.timezone);
         };
-        return schedule::planWake(local(hardware_.now()), kPower, state_.schedule,
+        return schedule::planWake(local(hardware_.now()), power_, state_.schedule,
                                   local(state_.lastCheck), local(state_.lastChange));
     }
 
     // Day and night follow the clock, so one that may be wrong must not keep the
     // Frame from asking for the time.
     std::int64_t nextAttempt() const {
-        return state_.lastCheck + state_.schedule.checkEveryOnMains;
+        const schedule::Values& values = state_.schedule;
+        return state_.lastCheck + (power_ == schedule::Power::Mains ? values.checkEveryOnMains
+                                                                    : values.checkEveryOnBattery);
     }
 
     bool isCheckDue(const Wake& wake) {
@@ -60,15 +65,30 @@ private:
 
     // For a notice that nobody waits for. With an estimated clock the night may be
     // hours off.
-    bool mayRedrawNotice(NoticeRedraw redraw) {
+    bool mayRedrawNotice(const Wake& wake) {
+        if (mustSpareBattery(wake)) return false;
+        const NoticeRedraw redraw = wake.redrawNotice;
         if (redraw == NoticeRedraw::Soon && !hardware_.isClockTrue()) return true;
         return (redraw == NoticeRedraw::Soon || redraw == NoticeRedraw::WhenAllowed) &&
                planWake().mayRedraw;
     }
 
+    // The icon alone isn't worth a blank picture.
+    bool mayRedrawIcon(const Wake& wake) {
+        return wake.redrawIcon && state_.onPanel && planWake().mayRedraw;
+    }
+
+    // Whether the last redraw was cut short and the battery is low. It was probably
+    // too much then, and trying again at every wake-up would empty the battery.
+    bool mustSpareBattery(const Wake& wake) const {
+        return wake.batteryLow && !state_.onPanel && wake.redrawNotice != NoticeRedraw::Now;
+    }
+
     // Whether the Frame changes the picture by itself. A New Photo comes with a
     // check, so several of them appear one interval apart.
     bool isChangeDue(const Wake& wake, bool checked) {
+        // Without a current Photo no redraw of one was cut short: the first may be tried.
+        if (mustSpareBattery(wake) && state_.slideshow.current()) return false;
         // Even at night. But not right after a crash, which the redraw may have
         // caused: then the clock isn't true, and no check is due yet.
         if (!state_.onPanel) return checked || hardware_.isClockTrue();
@@ -130,8 +150,8 @@ private:
         }
     }
 
-    // Draws the shown Photo again, for the notice only.
-    void redrawNotice() {
+    // Draws the shown Photo again, for the notice or the battery icon only.
+    void redrawShown() {
         if (!state_.onPanel) {
             hardware_.drawBlank(state_.orientation);
             return;
@@ -162,7 +182,7 @@ private:
         state_.lastCheck = hardware_.now();
         save();
         hardware_.tidyStock();
-        if (const auto reply = hardware_.checkIn(state_.onPanel)) {
+        if (const auto reply = hardware_.checkIn(power_, state_.onPanel)) {
             takeOver(*reply);
             save();
             fillStock(reply->photos);
@@ -236,6 +256,7 @@ private:
 
     frame_state::State& state_;
     Hardware& hardware_;
+    schedule::Power power_ = schedule::Power::Mains;
     bool drew_ = false;                // on this wake-up
     std::vector<std::uint8_t> saved_;  // what is in flash
     std::vector<local_stock::Photo> stocked_;

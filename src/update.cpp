@@ -19,13 +19,14 @@ constexpr std::uint32_t kRetryMs = 60 * 1000;
 
 class BoardTrial : public firmware_update::Trial {
 public:
-    BoardTrial(bool mounted, std::optional<PhotoId> showing) : mounted_(mounted), showing_(showing) {}
+    BoardTrial(bool mounted, schedule::Power power, std::optional<PhotoId> showing)
+        : mounted_(mounted), power_(power), showing_(showing) {}
 
     bool canReadFlash() override {
         return mounted_ && (!stock::hasState() || stock::loadState().has_value());
     }
     bool canReachServer() override {
-        const bool reached = network::checkIn(showing_, runningVersion()).has_value() &&
+        const bool reached = network::checkIn(power_, showing_, runningVersion()).has_value() &&
                              network::publishedFirmware().has_value();
         network::disconnect();
         return reached;
@@ -34,15 +35,22 @@ public:
 
 private:
     bool mounted_;
+    schedule::Power power_;
     std::optional<PhotoId> showing_;
 };
 
 class BoardHardware : public firmware_update::Hardware {
 public:
+    explicit BoardHardware(bool batteryLow) : batteryLow_(batteryLow) {}
+
     std::int64_t now() override { return time(nullptr); }
     std::string runningVersion() override { return update::runningVersion(); }
     bool saveRecord(const std::vector<std::uint8_t>& bytes) override {
         return stock::saveUpdateRecord(bytes);
+    }
+    bool isBatteryLow() override {
+        if (batteryLow_) Serial.println("The battery is low; not tonight");
+        return batteryLow_;
     }
     std::optional<firmware_update::Published> published() override {
         return network::publishedFirmware();
@@ -67,6 +75,8 @@ private:
         Update.abort();
         return false;
     }
+
+    bool batteryLow_;
 };
 }  // namespace
 
@@ -86,16 +96,16 @@ bool isOnTrial() {
            state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-bool passesTrial(bool mounted, std::optional<PhotoId> showing) {
-    BoardTrial trial(mounted, showing);
+bool passesTrial(bool mounted, schedule::Power power, std::optional<PhotoId> showing) {
+    BoardTrial trial(mounted, power, showing);
     return firmware_update::passes(trial);
 }
 
 void keep() { esp_ota_mark_app_valid_cancel_rollback(); }
 void goBack() { esp_ota_mark_app_invalid_rollback_and_reboot(); }
 
-bool look(firmware_update::Record& record) {
-    BoardHardware hardware;
+bool look(firmware_update::Record& record, bool batteryLow) {
+    BoardHardware hardware(batteryLow);
     return firmware_update::look(record, hardware);
 }
 

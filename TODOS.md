@@ -91,7 +91,7 @@ Rough order. Each todo gets planned in detail when it is picked up. Firmware log
 
 13. ✅ **Wi-Fi, check-in and Local Stock.** Connect, check in, download Crops into flash, keep 30, remove deleted ones, and keep working from the Local Stock when offline (`wake_up`). Everything the Frame remembers is in flash (`frame_state`), so it survives sleep and power loss. The time comes from the check-in. The Wi-Fi, the server and the secret key are flashed separately (see SPECS.md). *Makes the Frame self-running.*
 
-14. **Power source detection.** Tell mains from battery via the battery voltage pin, switch to the battery schedule, and show the low-battery icon. Don't install firmware on a low battery. Until then the Frame always assumes mains, so a power cut of more than an hour that takes the router with it starts Setup Mode on the battery. *Uses the schedule from todo 5.*
+14. ✅ **Power source detection.** Tell mains from battery, switch to the battery schedule, and show the low-battery icon (`power_source`). The pin only sees the battery, so the Frame looks how far its hotspot pulls the voltage down; measured values in SPECS.md. No firmware on a low battery, and a power cut that takes the router with it doesn't start Setup Mode. Still to see on the real Frame: the reading in the final firmware, the icon on the panel, and a real power cut with the router. *Uses the schedule from todo 5.*
 
 ## Phase 5: Remote care
 

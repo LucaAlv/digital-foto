@@ -20,6 +20,21 @@ static const std::string kReply = R"({
   "time": 1797500000
 })";
 
+void test_the_frame_reports_its_power_source_its_photo_and_its_firmware() {
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"power":"battery","showing":12,"firmware":"0b6e"})",
+        check_in::request(schedule::Power::Battery, PhotoId{12}, "0b6e").c_str());
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"power":"mains","showing":12,"firmware":"0b6e"})",
+        check_in::request(schedule::Power::Mains, PhotoId{12}, "0b6e").c_str());
+}
+
+void test_without_a_photo_on_the_panel_it_reports_none() {
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"power":"battery","showing":null,"firmware":"0b6e"})",
+        check_in::request(schedule::Power::Battery, std::nullopt, "0b6e").c_str());
+}
+
 void test_a_reply_lists_every_photo_with_its_name_and_caption() {
     auto reply = check_in::parse(kReply);
 
@@ -143,6 +158,8 @@ void test_quiet_hours_from_midnight_make_a_day_that_ends_at_midnight() {
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_the_frame_reports_its_power_source_its_photo_and_its_firmware);
+    RUN_TEST(test_without_a_photo_on_the_panel_it_reports_none);
     RUN_TEST(test_a_reply_lists_every_photo_with_its_name_and_caption);
     RUN_TEST(test_a_reply_carries_the_schedule_and_the_time);
     RUN_TEST(test_an_empty_photo_list_is_a_valid_reply);
