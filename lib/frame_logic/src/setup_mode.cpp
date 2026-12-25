@@ -95,6 +95,10 @@ void noteWifi(Record& record, std::int64_t now, WifiOutcome wifi, schedule::Seco
 
 Change afterWake(Record& record, std::int64_t now, schedule::Power power, WifiOutcome wifi,
                  const Random& random) {
+    if (power == schedule::Power::Battery) {
+        const Change change = onBattery(record);
+        if (change != Change::None) return change;
+    }
     if (!record.active) {
         // Only a join that just failed proves that the Wi-Fi is still gone. A key
         // pressed at night doesn't.
@@ -108,6 +112,11 @@ Change afterWake(Record& record, std::int64_t now, schedule::Power power, WifiOu
                           ? wifi == WifiOutcome::Joined
                           : now - record.activeSince >= kHoldSessionSeconds;
     return over ? end(record) : Change::None;
+}
+
+Change onBattery(Record& record) {
+    record.wifiLostSince = 0;
+    return record.active && record.entry == Entry::WifiLost ? end(record) : Change::None;
 }
 
 Change onHold(Record& record, std::int64_t now, const Random& random) {

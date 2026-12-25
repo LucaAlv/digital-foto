@@ -462,6 +462,54 @@ void test_a_failed_join_is_told_apart_by_its_reason() {
     }
 }
 
+// --- A power cut that takes the router with it ---
+
+constexpr auto kBattery = schedule::Power::Battery;
+
+void test_after_hours_on_battery_a_failed_join_on_mains_does_not_start_it() {
+    Record record;
+    std::int64_t now = kMorning;
+    for (; now < kMorning + 8 * kHour; now += 2 * kHour) {
+        wake(record, now, WifiOutcome::NotJoined, 15 * kMinute, kBattery);
+    }
+
+    TEST_ASSERT_TRUE(wake(record, now, WifiOutcome::NotJoined) == Change::None);  // the power is back
+
+    TEST_ASSERT_TRUE(startsAt(record, now + 15 * kMinute, now + 5 * kHour, 15 * kMinute) ==
+                     now + kHour);
+}
+
+void test_an_hour_half_over_before_the_power_cut_starts_afresh() {
+    Record record;
+    wake(record, kMorning, WifiOutcome::NotJoined);
+    wake(record, kMorning + 30 * kMinute, WifiOutcome::NotJoined);
+    wake(record, kMorning + 45 * kMinute, WifiOutcome::NotJoined, 15 * kMinute, kBattery);
+
+    TEST_ASSERT_TRUE(startsAt(record, kMorning + 60 * kMinute, kMorning + 5 * kHour,
+                              15 * kMinute) == kMorning + 2 * kHour);
+}
+
+void test_on_battery_only_a_session_that_started_by_itself_ends() {
+    Record lost = lostWifiSession(kMorning);
+    TEST_ASSERT_TRUE(setup_mode::onBattery(lost) == Change::Ended);
+    TEST_ASSERT_FALSE(lost.active);
+    TEST_ASSERT_TRUE(lost.wifiLostSince == 0);
+
+    Record held = holdSession(kMorning);
+    TEST_ASSERT_TRUE(setup_mode::onBattery(held) == Change::None);
+    TEST_ASSERT_TRUE(held.active);
+    TEST_ASSERT_TRUE(wake(held, kMorning + 29 * kMinute, WifiOutcome::NotJoined, 15 * kMinute,
+                          kBattery) == Change::None);
+    TEST_ASSERT_TRUE(wake(held, kMorning + 30 * kMinute, WifiOutcome::NotJoined, 15 * kMinute,
+                          kBattery) == Change::Ended);
+}
+
+void test_a_wake_up_on_battery_ends_a_session_that_started_by_itself() {
+    Record record = lostWifiSession(kMorning);
+    TEST_ASSERT_TRUE(wake(record, kMorning + 15 * kMinute, WifiOutcome::NotTried, 15 * kMinute,
+                          kBattery) == Change::Ended);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_the_record_survives_in_flash);
@@ -501,5 +549,9 @@ int main() {
     RUN_TEST(test_the_qr_code_joins_the_hotspot);
     RUN_TEST(test_the_qr_text_escapes_its_own_separators);
     RUN_TEST(test_a_failed_join_is_told_apart_by_its_reason);
+    RUN_TEST(test_after_hours_on_battery_a_failed_join_on_mains_does_not_start_it);
+    RUN_TEST(test_an_hour_half_over_before_the_power_cut_starts_afresh);
+    RUN_TEST(test_on_battery_only_a_session_that_started_by_itself_ends);
+    RUN_TEST(test_a_wake_up_on_battery_ends_a_session_that_started_by_itself);
     return UNITY_END();
 }
