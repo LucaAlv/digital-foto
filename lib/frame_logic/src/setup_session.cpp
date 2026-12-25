@@ -12,6 +12,9 @@ using wake_up::Wake;
 
 namespace {
 constexpr std::int64_t kRetryHotspotSeconds = 60;
+// How often a WifiLost session looks whether the power is gone. Its next pass can
+// be a whole night away.
+constexpr std::int64_t kJudgePowerSeconds = 5 * 60;
 
 Status::Kind kindOf(TryResult result) {
     switch (result) {
@@ -23,15 +26,19 @@ Status::Kind kindOf(TryResult result) {
 
 class Session {
 public:
-    Session(bool crashed, setup_mode::Record& record, schedule::Power power, Hardware& hardware)
+    Session(bool crashed, setup_mode::Record& record, power_source::Record& power,
+            Hardware& hardware)
         : crashed_(crashed),
           record_(record),
           power_(power),
           hardware_(hardware),
-          saved_(setup_mode::save(record)) {}
+          saved_(setup_mode::save(record)),
+          savedPower_(power_source::save(power)) {}
 
     std::int64_t run(Wake wake) {
+        if (wake.powerOn) power_source::onColdStart(power_);
         if (crashed_) {
+            power_source::onCrash(power_);
             changed(setup_mode::onCrash(record_, hardware_.secondsNow()), "the second crash");
         } else if (wake.press) {
             onKey(*wake.press);
@@ -52,12 +59,15 @@ public:
 
 private:
     Change pass(Wake wake) {
-        // After a crash the notice waits for the next wake-up. See run().
-        if (!crashed_) wake.redrawNotice = setup_mode::noticeRedraw(record_, byPerson_);
-        byPerson_ = false;
-        // Before the redraw: if the power goes meanwhile, the record says that the
-        // notice on the panel isn't right.
-        save();
+        if (wake.press || byPerson_) {
+            wake.judgePower = [this](Wake& now) {
+                judgePower();
+                bringUpToDate(now);
+            };
+        } else {
+            judgePower();
+        }
+        bringUpToDate(wake);
         hardware_.feedWatchdog();
         // A restart into an update would lose the redraw somebody waits for.
         if (!record_.active && wake.redrawNotice != NoticeRedraw::Now) {
@@ -73,12 +83,43 @@ private:
         setup_mode::noteWifi(record_, result.triedAt, result.wifi, result.checkEvery);
         takeForm();  // before the time can be up: the visitor was told that it is tried
         const Change change =
-            setup_mode::afterWake(record_, now, power_, result.wifi, hardware_.random());
+            setup_mode::afterWake(record_, now, power_.power, result.wifi, hardware_.random());
         changed(change, change == Change::Started ? "no Wi-Fi for an hour"
                         : result.wifi == setup_mode::WifiOutcome::Joined ? "the Wi-Fi is back"
                                                                          : "its time is up");
         save();
         return change;
+    }
+
+    // What the redraws and the check depend on, as it is now.
+    void bringUpToDate(Wake& wake) {
+        wake.power = power_.power;
+        wake.batteryLow = power_.low;
+        // After a crash these wait for the next wake-up. See run().
+        if (!crashed_) {
+            wake.redrawNotice = setup_mode::noticeRedraw(record_, byPerson_);
+            wake.redrawIcon = power_source::needsIconRedraw(power_);
+        }
+        byPerson_ = false;
+        // Before the redraw: if the power goes meanwhile, the records say that the
+        // notice or the icon on the panel isn't right.
+        save();
+    }
+
+    // Finds out what the Frame runs on, which takes seconds. Not after a crash,
+    // which the load may have caused, and not while the hotspot is on.
+    void judgePower() {
+        if (crashed_ || hotspotUp_ || std::exchange(justJudged_, false)) return;
+        const power_source::Record before = power_;
+        power_source::judge(power_, [this] {
+            hardware_.feedWatchdog();
+            return hardware_.readBattery();
+        });
+        judgedAt_ = hardware_.secondsNow();
+        const bool onBattery = power_.power == schedule::Power::Battery;
+        if (power_.power != before.power) hardware_.say(onBattery ? "On battery now" : "On mains now");
+        if (power_.low && !before.low) hardware_.say("The battery is low");
+        if (onBattery) changed(setup_mode::onBattery(record_), "the power is gone");
     }
 
     // Until the next pass, which gets what this returns.
@@ -107,6 +148,18 @@ private:
                     wake.checkNow = true;
                     return wake;
                 }
+            }
+            // The hotspot has to go off for this, which would throw a phone off.
+            if (record_.entry == setup_mode::Entry::WifiLost &&
+                hardware_.secondsNow() - judgedAt_ >= kJudgePowerSeconds &&
+                !hardware_.phoneConnected()) {
+                stopHotspot();
+                judgePower();
+                if (!record_.active) {
+                    justJudged_ = true;  // so the next pass needn't
+                    return {};
+                }
+                hardware_.startServing();  // a press during the reading is over by now
             }
         }
     }
@@ -183,16 +236,21 @@ private:
     void save() {
         auto bytes = setup_mode::save(record_);
         if (bytes != saved_ && hardware_.saveRecord(bytes)) saved_ = std::move(bytes);
+        auto power = power_source::save(power_);
+        if (power != savedPower_ && hardware_.savePowerRecord(power)) savedPower_ = std::move(power);
     }
 
     const bool crashed_;
     setup_mode::Record& record_;
-    const schedule::Power power_;
+    power_source::Record& power_;
     Hardware& hardware_;
     std::vector<std::uint8_t> saved_;  // what is in flash
+    std::vector<std::uint8_t> savedPower_;
 
     bool byPerson_ = false;  // somebody waits for the notice to change
     std::int64_t passSeconds_ = 1;
+    std::int64_t judgedAt_ = 0;
+    bool justJudged_ = false;
     bool hotspotUp_ = false;
     std::optional<std::int64_t> hotspotTriedAt_;
     std::optional<setup_mode::Details> submitted_;  // not tried yet
@@ -200,7 +258,7 @@ private:
 }  // namespace
 
 std::int64_t run(const Wake& wake, bool crashed, setup_mode::Record& record,
-                 schedule::Power power, Hardware& hardware) {
+                 power_source::Record& power, Hardware& hardware) {
     return Session(crashed, record, power, hardware).run(wake);
 }
 

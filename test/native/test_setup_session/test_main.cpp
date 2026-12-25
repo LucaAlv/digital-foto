@@ -1,6 +1,7 @@
 #include <unity.h>
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <utility>
@@ -30,6 +31,12 @@ constexpr std::int64_t kNoon = 1797591600;
 static const Pressed kHold{Button::Orientation, Press::Hold};
 static const Details kNewWifi{"Neues WLAN", "geheim123"};
 
+// The battery at this voltage, and how far the hotspot pulls it down.
+static power_source::Reading reading(int restMv, int dropMv) {
+    return {{restMv, restMv}, {restMv - dropMv}};
+}
+static const power_source::Reading kMains = reading(4129, -1);
+
 // The board, a visitor and the Wi-Fi. Time passes while keys are polled.
 class FakeFrame : public setup_session::Hardware {
 public:
@@ -51,6 +58,14 @@ public:
     Proof proof = Proof::Saved;
     bool hotspotWorks = true;
     std::int64_t updateIn = 10 * kHour;
+    std::int64_t powerGoneAt = std::numeric_limits<std::int64_t>::max();
+    power_source::Reading battery = reading(4000, 12);  // while the power is gone
+    std::vector<power_source::Reading> nextReadings;     // before those that fit
+    std::int64_t phoneLeavesAt = 0;
+    bool pressesDraw = false;
+
+    power_source::Record power;
+    std::vector<std::uint8_t> powerFlash = power_source::save({});
 
     // What the Frame did
     std::vector<std::string> log;
@@ -58,13 +73,19 @@ public:
     std::vector<std::int64_t> hotspotTries;
     std::vector<std::string> passwords;
     std::vector<Status> statuses;
+    std::vector<std::int64_t> readings;  // when it read the battery
+    std::vector<std::int64_t> redraws;
+    std::vector<Wake> updates;
+    std::vector<Wake> judged;  // what each pass knew after its awaited redraw
     bool hotspotUp = false;
 
     std::int64_t run(const Wake& wake = {}, bool crashed = false) {
         const std::int64_t seconds =
-            setup_session::run(wake, crashed, record, schedule::Power::Mains, *this);
+            setup_session::run(wake, crashed, record, power, *this);
         TEST_ASSERT_FALSE_MESSAGE(hotspotUp, "sleeps with the hotspot on");
         TEST_ASSERT_TRUE_MESSAGE(flash == setup_mode::save(record), "the record isn't saved");
+        TEST_ASSERT_TRUE_MESSAGE(powerFlash == power_source::save(power),
+                                 "the power record isn't saved");
         TEST_ASSERT_TRUE(seconds >= 1);
         return seconds;
     }
@@ -84,7 +105,25 @@ public:
         flash = bytes;
         return true;
     }
-    void updateIfDue(const Wake&) override {
+    bool savePowerRecord(const std::vector<std::uint8_t>& bytes) override {
+        TEST_ASSERT_TRUE_MESSAGE(bytes != powerFlash, "saved although nothing changed");
+        powerFlash = bytes;
+        return true;
+    }
+    power_source::Reading readBattery() override {
+        TEST_ASSERT_FALSE_MESSAGE(hotspotUp, "the hotspot spoils the reading");
+        checkWatchdog();
+        readings.push_back(time);
+        time += 3;
+        if (!nextReadings.empty()) {
+            const auto next = nextReadings.front();
+            nextReadings.erase(nextReadings.begin());
+            return next;
+        }
+        return time >= powerGoneAt ? battery : kMains;
+    }
+    void updateIfDue(const Wake& wake) override {
+        updates.push_back(wake);
         TEST_ASSERT_FALSE_MESSAGE(record.active, "looked for an update in Setup Mode");
         TEST_ASSERT_FALSE_MESSAGE(hotspotUp, "https beside the hotspot");
         log.push_back("update");
@@ -101,11 +140,13 @@ public:
         }
         log.push_back("pass");
         passes.push_back(wake);
-        if (wake.redrawNotice == NoticeRedraw::Now ||
-            (wake.redrawNotice != NoticeRedraw::None && day)) {
-            time += 35;
-            setup_mode::onDrawn(record);
-        }
+        const std::size_t redrawsBefore = redraws.size();
+        if (wake.redrawNotice == NoticeRedraw::Now || (wake.press && pressesDraw)) redraw();
+        Wake now = wake;
+        if (now.judgePower) now.judgePower(now);
+        judged.push_back(now);
+        const bool wanted = now.redrawNotice != NoticeRedraw::None || now.redrawIcon;
+        if (redraws.size() == redrawsBefore && wanted && day) redraw();
         const std::size_t pass = passes.size() - 1;
         const std::int64_t triedAt = time;
         if (pass < redrawSeconds.size()) time += redrawSeconds[pass];
@@ -124,6 +165,7 @@ public:
         log.push_back("hotspot off");
         hotspotUp = false;
     }
+    bool phoneConnected() override { return hotspotUp && time < phoneLeavesAt; }
     void startServing() override { log.push_back("serve"); }
     std::optional<Pressed> pollKey() override {
         ++time;
@@ -156,6 +198,15 @@ public:
     void setStatus(const Status& status) override { statuses.push_back(status); }
 
 private:
+    void redraw() {
+        TEST_ASSERT_TRUE_MESSAGE(powerFlash == power_source::save(power),
+                                 "a power cut now would lose the change of the icon");
+        redraws.push_back(time);
+        time += 35;
+        setup_mode::onDrawn(record);
+        power_source::onDrawn(power);
+    }
+
     void checkWatchdog() const {
         TEST_ASSERT_TRUE_MESSAGE(time - fedAt_ < 2 * kMinute, "the watchdog would have barked");
     }
@@ -209,7 +260,9 @@ void test_it_wakes_in_time_for_the_nightly_update() {
     FakeFrame frame(record);
     frame.updateIn = 5 * kMinute;
 
-    TEST_ASSERT_TRUE(frame.run() == 5 * kMinute);
+    const std::int64_t sleep = frame.run();
+
+    TEST_ASSERT_TRUE(frame.time + sleep == kNoon + 5 * kMinute);
 }
 
 // --- Starting ---
@@ -570,6 +623,286 @@ void test_a_form_is_not_tried_after_somebody_ended_setup_mode() {
     TEST_ASSERT_FALSE(record.active);
 }
 
+// --- On battery ---
+
+static const Pressed kNext{Button::Next, Press::Short};
+
+// What the Frame knew when it went to sleep on battery.
+static void startOnBattery(FakeFrame& frame, bool low = false) {
+    frame.power.power = schedule::Power::Battery;
+    frame.power.low = low;
+    frame.powerFlash = power_source::save(frame.power);
+    frame.powerGoneAt = 0;
+    if (low) frame.battery = reading(3500, 12);
+}
+
+void test_the_battery_is_read_before_the_update_and_the_pass() {
+    Record record;
+    FakeFrame frame(record);
+    frame.powerGoneAt = 0;
+    frame.battery = reading(3500, 12);
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_UINT32(2, frame.readings.size());
+    TEST_ASSERT_TRUE(frame.updates[0].batteryLow);
+    TEST_ASSERT_TRUE(frame.passes[0].power == schedule::Power::Battery);
+    TEST_ASSERT_TRUE(frame.passes[0].batteryLow);
+    TEST_ASSERT_TRUE(frame.passes[0].redrawIcon);
+}
+
+void test_on_mains_every_wake_up_reads_once_and_says_mains() {
+    Record record;
+    FakeFrame frame(record);
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_UINT32(1, frame.readings.size());
+    TEST_ASSERT_TRUE(frame.passes[0].power == schedule::Power::Mains);
+    TEST_ASSERT_FALSE(frame.passes[0].batteryLow);
+    TEST_ASSERT_FALSE(frame.passes[0].redrawIcon);
+}
+
+void test_one_odd_reading_changes_nothing() {
+    Record record;
+    FakeFrame frame(record);
+    frame.nextReadings = {reading(3500, 12), kMains};
+
+    frame.run();
+
+    TEST_ASSERT_TRUE(frame.passes[0].power == schedule::Power::Mains);
+    TEST_ASSERT_FALSE(frame.passes[0].batteryLow);
+}
+
+void test_back_on_mains_the_next_wake_up_knows_it() {
+    Record record;
+    FakeFrame frame(record);
+    startOnBattery(frame);
+    frame.run();
+    TEST_ASSERT_TRUE(frame.passes[0].power == schedule::Power::Battery);
+
+    frame.powerGoneAt = std::numeric_limits<std::int64_t>::max();
+    frame.run();
+
+    TEST_ASSERT_TRUE(frame.passes[1].power == schedule::Power::Mains);
+}
+
+void test_a_press_is_answered_before_the_battery_is_read() {
+    Record record;
+    FakeFrame frame(record);
+    frame.powerGoneAt = 0;
+    frame.pressesDraw = true;
+
+    frame.run(woken(kNext));
+
+    TEST_ASSERT_TRUE(frame.redraws[0] == kNoon);
+    TEST_ASSERT_TRUE(frame.readings[0] >= kNoon + 35);
+    TEST_ASSERT_TRUE(frame.judged[0].power == schedule::Power::Battery);
+}
+
+// It comes with the next redraw or, by day, at once.
+void test_an_icon_found_missing_after_a_press_is_asked_for_again() {
+    Record record;
+    FakeFrame frame(record);
+    frame.powerGoneAt = 0;
+    frame.battery = reading(3500, 12);
+    frame.pressesDraw = true;
+
+    frame.run(woken(kNext));
+
+    TEST_ASSERT_TRUE(frame.judged[0].redrawIcon);
+    TEST_ASSERT_TRUE(frame.judged[0].batteryLow);
+}
+
+void test_a_hold_brings_its_notice_before_the_battery_is_read() {
+    Record record;
+    FakeFrame frame(record);
+
+    frame.run(woken(kHold));
+
+    TEST_ASSERT_TRUE(frame.redraws[0] == kNoon);
+    TEST_ASSERT_TRUE(frame.readings[0] >= kNoon + 35);
+}
+
+void test_a_cold_start_forgets_the_old_battery() {
+    Record record;
+    FakeFrame frame(record);
+    startOnBattery(frame, /*low=*/true);
+    frame.battery = reading(4100, 12);
+    Wake wake;
+    wake.powerOn = true;
+
+    frame.run(wake);
+
+    TEST_ASSERT_TRUE(frame.passes[0].power == schedule::Power::Battery);
+    TEST_ASSERT_FALSE(frame.passes[0].batteryLow);
+}
+
+void test_the_icon_needs_one_redraw_to_come_and_one_to_go() {
+    Record record;
+    FakeFrame frame(record);
+    startOnBattery(frame, /*low=*/true);
+    for (int i = 0; i < 3; ++i) frame.run();
+    TEST_ASSERT_EQUAL_UINT32(1, frame.redraws.size());
+
+    frame.powerGoneAt = std::numeric_limits<std::int64_t>::max();
+    for (int i = 0; i < 3; ++i) frame.run();
+    TEST_ASSERT_EQUAL_UINT32(2, frame.redraws.size());
+}
+
+// The reading or the redraw may have caused the crash.
+void test_after_a_crash_on_a_low_battery_it_reads_nothing_and_gives_the_icon_up() {
+    Record record;
+    FakeFrame frame(record);
+    startOnBattery(frame, /*low=*/true);
+
+    frame.run({}, /*crashed=*/true);
+
+    TEST_ASSERT_EQUAL_UINT32(0, frame.readings.size());
+    TEST_ASSERT_TRUE(frame.passes[0].power == schedule::Power::Battery);
+    TEST_ASSERT_TRUE(frame.passes[0].batteryLow);
+    TEST_ASSERT_FALSE(frame.passes[0].redrawIcon);
+
+    for (int i = 0; i < 3; ++i) frame.run();
+    TEST_ASSERT_EQUAL_UINT32(3, frame.readings.size());
+    TEST_ASSERT_EQUAL_UINT32(0, frame.redraws.size());
+}
+
+// The crash may have come from the redraw that removes the icon, too.
+void test_after_a_crash_on_mains_the_icon_goes_at_the_next_wake_up() {
+    Record record;
+    FakeFrame frame(record);
+    frame.power.iconOnPanel = true;
+    frame.powerFlash = power_source::save(frame.power);
+
+    frame.run({}, /*crashed=*/true);
+    TEST_ASSERT_FALSE(frame.passes[0].redrawIcon);
+    frame.run();
+    TEST_ASSERT_TRUE(frame.passes[1].redrawIcon);
+}
+
+// --- A power cut that takes the router with it ---
+
+void test_a_power_cut_with_the_router_does_not_start_setup_mode() {
+    Record record;
+    FakeFrame frame(record);
+    frame.wifi = std::vector<WifiOutcome>(40, WifiOutcome::NotJoined);
+    frame.run();
+    frame.powerGoneAt = kNoon + 10 * kMinute;
+    // Two failed checks before the cut and five hours of them on battery, then the
+    // power is back, and the router needs longer to start than the Frame.
+    for (int i = 1; i <= 20; ++i) {
+        frame.time = kNoon + i * 15 * kMinute;
+        frame.run();
+    }
+    frame.powerGoneAt = std::numeric_limits<std::int64_t>::max();
+    for (int i = 21; i <= 24; ++i) {
+        frame.time = kNoon + i * 15 * kMinute;
+        frame.run();
+        TEST_ASSERT_FALSE(record.active);
+    }
+    TEST_ASSERT_EQUAL_INT(0, frame.count("hotspot on"));
+
+    // But a router that stays away for a full hour on mains does.
+    frame.time = kNoon + 25 * 15 * kMinute;
+    frame.keys = {{frame.time + 4 * kMinute, kHold}};
+    frame.run();
+    TEST_ASSERT_EQUAL_INT(1, frame.count("hotspot on"));
+}
+
+// The next pass is due in the morning.
+void test_a_power_cut_in_the_evening_turns_the_hotspot_off_within_minutes() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.day = false;
+    frame.passSeconds = 9 * kHour;
+    frame.updateIn = 24 * kHour;
+    frame.powerGoneAt = kNoon + kHour;
+
+    const std::int64_t sleep = frame.run();
+
+    TEST_ASSERT_FALSE(record.active);
+    TEST_ASSERT_TRUE(frame.time < frame.powerGoneAt + 6 * kMinute);
+    TEST_ASSERT_TRUE(sleep == 9 * kHour);
+    TEST_ASSERT_EQUAL_UINT32(2, frame.passes.size());
+    TEST_ASSERT_FALSE(frame.passes[1].checkNow);  // there is no router
+    TEST_ASSERT_TRUE(record.noticeOnPanel);       // until the morning
+}
+
+void test_the_hotspot_comes_back_after_a_reading_on_mains() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.passSeconds = 9 * kHour;
+    frame.keys = {{kNoon + 32 * kMinute, kHold}};
+
+    frame.run();
+
+    TEST_ASSERT_TRUE(frame.passwords.size() >= 6);
+    for (std::size_t i = 1; i < frame.passwords.size(); ++i) {
+        TEST_ASSERT_EQUAL_STRING(frame.passwords[0].c_str(), frame.passwords[i].c_str());
+        TEST_ASSERT_TRUE(frame.hotspotTries[i] - frame.hotspotTries[i - 1] >= 5 * kMinute);
+    }
+}
+
+void test_a_phone_on_the_hotspot_is_not_thrown_off_for_a_reading() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.passSeconds = 9 * kHour;
+    frame.phoneLeavesAt = kNoon + 20 * kMinute;
+    frame.powerGoneAt = kNoon + kMinute;
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_INT(1, frame.count("hotspot on"));
+    TEST_ASSERT_FALSE(record.active);
+    TEST_ASSERT_INT64_WITHIN(kMinute, kNoon + 20 * kMinute, frame.time);
+}
+
+void test_a_session_opened_by_a_hold_goes_on_without_readings() {
+    Record record = held();
+    FakeFrame frame(record);
+    frame.passSeconds = 9 * kHour;
+    frame.powerGoneAt = kNoon + kMinute;
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_INT(1, frame.count("hotspot on"));
+    TEST_ASSERT_INT64_WITHIN(2 * kMinute, kNoon + 30 * kMinute, frame.time);
+    TEST_ASSERT_TRUE(frame.passes.back().power == schedule::Power::Battery);
+}
+
+void test_after_a_cut_the_notice_goes_and_the_icon_comes_in_one_redraw() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.passSeconds = 9 * kHour;
+    frame.powerGoneAt = kNoon + kMinute;
+    frame.battery = reading(3500, 12);
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_UINT32(1, frame.redraws.size());
+    TEST_ASSERT_FALSE(record.noticeOnPanel);
+    TEST_ASSERT_TRUE(frame.power.iconOnPanel);
+}
+
+// The key can't wait for the next reading.
+void test_a_key_pressed_right_after_a_cut_is_answered_at_once_and_the_notice_goes_later() {
+    Record record = lost();
+    FakeFrame frame(record);
+    frame.passSeconds = 9 * kHour;
+    frame.pressesDraw = true;
+    frame.powerGoneAt = kNoon + 2 * kMinute;
+    frame.keys = {{kNoon + 3 * kMinute, kNext}};
+
+    frame.run();
+
+    TEST_ASSERT_EQUAL_UINT32(2, frame.redraws.size());
+    TEST_ASSERT_TRUE(frame.redraws[0] <= kNoon + 3 * kMinute + 5);
+    TEST_ASSERT_TRUE(frame.redraws[1] < kNoon + 8 * kMinute);
+    TEST_ASSERT_FALSE(record.active);
+    TEST_ASSERT_FALSE(record.noticeOnPanel);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_an_ordinary_wake_up_is_one_pass_and_sleep);
@@ -598,5 +931,23 @@ int main() {
     RUN_TEST(test_after_a_crash_the_notice_waits_for_the_next_wake_up);
     RUN_TEST(test_a_form_sent_during_the_last_redraw_is_still_tried);
     RUN_TEST(test_a_form_is_not_tried_after_somebody_ended_setup_mode);
+    RUN_TEST(test_the_battery_is_read_before_the_update_and_the_pass);
+    RUN_TEST(test_on_mains_every_wake_up_reads_once_and_says_mains);
+    RUN_TEST(test_one_odd_reading_changes_nothing);
+    RUN_TEST(test_back_on_mains_the_next_wake_up_knows_it);
+    RUN_TEST(test_a_press_is_answered_before_the_battery_is_read);
+    RUN_TEST(test_an_icon_found_missing_after_a_press_is_asked_for_again);
+    RUN_TEST(test_a_hold_brings_its_notice_before_the_battery_is_read);
+    RUN_TEST(test_a_cold_start_forgets_the_old_battery);
+    RUN_TEST(test_the_icon_needs_one_redraw_to_come_and_one_to_go);
+    RUN_TEST(test_after_a_crash_on_a_low_battery_it_reads_nothing_and_gives_the_icon_up);
+    RUN_TEST(test_after_a_crash_on_mains_the_icon_goes_at_the_next_wake_up);
+    RUN_TEST(test_a_power_cut_with_the_router_does_not_start_setup_mode);
+    RUN_TEST(test_a_power_cut_in_the_evening_turns_the_hotspot_off_within_minutes);
+    RUN_TEST(test_the_hotspot_comes_back_after_a_reading_on_mains);
+    RUN_TEST(test_a_phone_on_the_hotspot_is_not_thrown_off_for_a_reading);
+    RUN_TEST(test_a_session_opened_by_a_hold_goes_on_without_readings);
+    RUN_TEST(test_after_a_cut_the_notice_goes_and_the_icon_comes_in_one_redraw);
+    RUN_TEST(test_a_key_pressed_right_after_a_cut_is_answered_at_once_and_the_notice_goes_later);
     return UNITY_END();
 }
