@@ -164,7 +164,8 @@ public:
     void tidyStock() override { stock::tidy(); }
     void removeFromStock(PhotoId photo) override { stock::remove(photo); }
 
-    std::optional<check_in::Reply> checkIn(schedule::Power power, std::optional<PhotoId> showing) override {
+    std::optional<check_in::Reply> checkIn(schedule::Power power,
+                                           std::optional<PhotoId> showing) override {
         if (setup_.active) {
             joinInSetupMode();
             return std::nullopt;
